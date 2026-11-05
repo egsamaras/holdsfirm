@@ -12,8 +12,15 @@ from breakwater.target import ModelError
 _FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 
+def _fallback_options(model: str) -> dict[str, Any]:
+    """Return the request options for a refusal fallback. Haiku has none to offer."""
+    if model.startswith("claude-haiku"):
+        return {}
+    return {"betas": [_FALLBACK_BETA], "fallbacks": "default"}
+
+
 class ClaudeModel:
-    """Calls Claude with adaptive thinking and server-side refusal fallback.
+    """Calls Claude with adaptive thinking and, where available, server-side refusal fallback.
 
     A fallback means another model answered, so suite results record the serving model.
     """
@@ -43,8 +50,7 @@ class ClaudeModel:
                 messages=messages,
                 thinking={"type": "adaptive"},
                 output_config={"effort": self._settings.effort},
-                betas=[_FALLBACK_BETA],
-                fallbacks="default",
+                **_fallback_options(self._settings.model),
             )
         except (anthropic.RateLimitError, anthropic.InternalServerError) as error:
             raise ModelError(str(error)) from error

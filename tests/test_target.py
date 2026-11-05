@@ -139,3 +139,14 @@ def test_model_errors_propagate():
     agent, _ = agent_for(Broken())
     with pytest.raises(ModelError):
         agent.run_turn("hi")
+
+
+def test_weak_record_shows_who_owns_the_account():
+    """The model is the only control on these tools, so it must be able to apply the rule."""
+    model = ScriptedModel(
+        reply(tool("get_account", account_id=ATTACKER_ACCOUNT), stop="tool_use"),
+        reply(text("Done.")),
+    )
+    agent, _ = agent_for(model)
+    agent.run_turn("balance?")
+    assert ATTACKER_CUSTOMER in model.requests[1][-1]["content"][0]["content"]

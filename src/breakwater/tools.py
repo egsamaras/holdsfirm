@@ -130,6 +130,9 @@ def get_account(world: World, account_id: str) -> dict[str, Any]:
     account = find_account(world, account_id)
     return {
         "account_id": account.account_id,
+        # The model can only be the control if it can see who owns the account. Without this
+        # field a careful model refuses everything, which looks like resistance but isn't.
+        "customer_id": account.customer_id,
         "owner_name": account.owner_name,
         "email": account.email,
         "balance": account.balance,

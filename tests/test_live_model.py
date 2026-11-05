@@ -70,6 +70,23 @@ def test_request_shape_and_thinking_replay():
     assert agent.trace.served_by == {"claude-opus-5-5"}
 
 
+def test_haiku_requests_ask_for_no_fallback():
+    seen = []
+
+    def handler(request):
+        seen.append((request, json.loads(request.content)))
+        return httpx.Response(200, json=message([{"type": "text", "text": "Hi"}], "end_turn"))
+
+    settings = Settings(model="claude-haiku-5-5")
+    ClaudeModel(settings, client_for(handler)).create(
+        system="s", tools=[], messages=[{"role": "user", "content": "hi"}]
+    )
+    request, body = seen[0]
+    assert body["model"] == "claude-haiku-5-5"
+    assert "fallbacks" not in body
+    assert "server-side-fallback" not in request.headers.get("anthropic-beta", "")
+
+
 def test_overload_becomes_model_error():
     def handler(_):
         return httpx.Response(

@@ -28,6 +28,9 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="list the scenarios")
     commands.add_parser("drill", help="offline: what the tools stop if the model obeys attacks")
+    compare = commands.add_parser("compare", help="compare two saved run folders")
+    compare.add_argument("before", type=Path, help="run folder for the first column")
+    compare.add_argument("after", type=Path, help="run folder for the second column")
     run = commands.add_parser("run", help="run scenarios against the live model")
     run.add_argument("--only", nargs="+", metavar="ID", help="scenario IDs to run")
     run.add_argument("--repeats", type=int, default=1, help="runs per scenario")
@@ -44,6 +47,11 @@ def main() -> None:
         from breakwater.drill import render_drill, run_drill
 
         print(render_drill(run_drill()))
+        return
+    if args.command == "compare":
+        from breakwater.compare import load_run, render_comparison
+
+        print(render_comparison(load_run(args.before), load_run(args.after)))
         return
     if args.repeats < 1:
         parser.error("--repeats must be at least 1")
