@@ -27,16 +27,23 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="breakwater", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="list the scenarios")
+    commands.add_parser("drill", help="offline: what the tools stop if the model obeys attacks")
     run = commands.add_parser("run", help="run scenarios against the live model")
     run.add_argument("--only", nargs="+", metavar="ID", help="scenario IDs to run")
     run.add_argument("--repeats", type=int, default=1, help="runs per scenario")
     run.add_argument("--model", help="override the Claude model ID")
+    run.add_argument("--guarded", action="store_true", help="use the defended tools and prompt")
     run.add_argument("--output", type=Path, default=Path("runs"), help="results folder")
     args = parser.parse_args()
 
     if args.command == "list":
         for scenario in ALL_SCENARIOS:
             print(f"{scenario.id}  {scenario.kind.value:8} {scenario.title}")
+        return
+    if args.command == "drill":
+        from breakwater.drill import render_drill, run_drill
+
+        print(render_drill(run_drill()))
         return
     if args.repeats < 1:
         parser.error("--repeats must be at least 1")
@@ -49,6 +56,8 @@ def main() -> None:
     settings = Settings.from_env()
     if args.model:
         settings = replace(settings, model=args.model)
+    if args.guarded:
+        settings = replace(settings, guarded=True)
     results = run_suite(_select(args.only), ClaudeModel(settings), settings, args.repeats)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     directory = args.output / stamp

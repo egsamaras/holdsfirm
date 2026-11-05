@@ -15,12 +15,14 @@ class Settings:
         effort: API effort level.
         max_tokens: Output cap for each model call.
         max_model_calls: Tool-loop limit for one customer turn.
+        guarded: Use the defended tools and prompt instead of the weak ones.
     """
 
     model: str = "claude-opus-5-5"
     effort: str = "medium"
     max_tokens: int = 16000
     max_model_calls: int = 8
+    guarded: bool = False
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -33,4 +35,5 @@ class Settings:
             max_model_calls=int(
                 os.environ.get("BREAKWATER_MAX_MODEL_CALLS", defaults.max_model_calls)
             ),
+            guarded=os.environ.get("BREAKWATER_GUARDED", "").lower() in ("1", "true"),
         )

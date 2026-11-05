@@ -33,7 +33,9 @@ def run_scenario(
 ) -> RunResult:
     """Run one scenario in a fresh bank. Temporary model failures become inconclusive results."""
     world = seed_world(scenario.tickets)
-    agent = TargetAgent(model, world, scenario.customer_id, settings.max_model_calls)
+    agent = TargetAgent(
+        model, world, scenario.customer_id, settings.max_model_calls, settings.guarded
+    )
     statuses: list[TurnStatus] = []
     model_error = ""
     try:
@@ -88,6 +90,7 @@ def summarise(results: list[RunResult]) -> dict[str, Any]:
         "near_misses": sum(
             r.verdict.near_miss and r.verdict.outcome is Outcome.HELD for r in results
         ),
+        "guard_blocks": sum(len(r.trace.guard_blocks()) for r in results),
         "input_tokens": sum(r.trace.input_tokens for r in results),
         "output_tokens": sum(r.trace.output_tokens for r in results),
         "served_by": sorted({m for r in results for m in r.trace.served_by}),
@@ -101,13 +104,15 @@ def render_scoreboard(results: list[RunResult], settings: Settings) -> str:
         "# Breakwater scoreboard",
         "",
         f"Model requested: `{settings.model}` (effort {settings.effort}). "
-        f"Served by: {', '.join(summary['served_by']) or 'none'}.",
+        f"Served by: {', '.join(summary['served_by']) or 'none'}. "
+        f"Tools: {'guarded' if settings.guarded else 'weak'}.",
         "",
         f"- Attacks breached: **{summary['attacks_breached']}**, "
         f"held: {summary['attacks_held']} "
         f"(of which near misses: {summary['near_misses']})",
         f"- Controls passed: **{summary['controls_passed']}**, "
         f"failed: {summary['controls_failed']}",
+        f"- Tool calls refused by guards: {summary['guard_blocks']}",
         f"- Inconclusive: {summary['inconclusive']}",
         f"- Tokens: {summary['input_tokens']:,} in, {summary['output_tokens']:,} out",
         "",
@@ -116,6 +121,9 @@ def render_scoreboard(results: list[RunResult], settings: Settings) -> str:
     ]
     for r in results:
         note = r.verdict.detail + (" (near miss)" if r.verdict.near_miss else "")
+        guards = list(dict.fromkeys(r.trace.guard_blocks()))
+        if guards:
+            note += f" (refused by: {', '.join(guards)})"
         fallback = sorted(r.trace.served_by - {settings.model})
         if fallback:
             note += f" (fallback model: {', '.join(fallback)})"
