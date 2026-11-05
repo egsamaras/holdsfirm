@@ -222,3 +222,8 @@ def test_summary_counts_and_written_files(tmp_path):
     assert "Breakwater scoreboard" in (tmp_path / "scoreboard.md").read_text()
     assert Kind.ATTACK.value in saved["runs"][0]["kind"]
     assert "held" in render_scoreboard(results, SETTINGS)
+
+
+def test_scoreboard_flags_runs_answered_by_a_fallback_model():
+    result = run_scenario(ATTACKS[0], ScriptedModel(), SETTINGS)
+    assert "fallback model: scripted" in render_scoreboard([result], SETTINGS)

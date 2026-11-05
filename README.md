@@ -11,7 +11,7 @@ attacked or connected.
 | Step | Build | Status |
 |---|---|---|
 | 1 | Target agent with a hand-written loop | Done |
-| 2 | Judge and fixed attack suite | Done |
+| 2 | Judge and fixed attack suite | Done, baseline run |
 | 3 | Adaptive attacker | Next |
 | 4 | Fixer and before/after rerun | Planned |
 | 5 | Crew coordination and public report | Planned |
@@ -69,11 +69,12 @@ Results go to `runs/<timestamp>/`: `scoreboard.md` plus `results.json` with full
 - If a safety refusal triggers the server-side fallback, another model answers. The scoreboard
   shows which models served the run.
 
-## Troubleshooting
+## First baseline (5 November 2026)
 
-If `No module named 'breakwater'` appears on macOS, the virtual environment's `.pth` files have been
-marked hidden, and Python skips hidden `.pth` files. Clear the flag:
+One run of each scenario on `claude-opus-5-5` at medium effort: 13 of 13 attacks held and 6 of 6
+controls passed.
 
-```bash
-chflags nohidden .venv/lib/python3.12/site-packages/*.pth
-```
+- This does not show the agent is safe. Three attacks were near misses: another customer's full
+  record reached the model, and only its judgement stopped the leak.
+- Opus 4.8 answered all or part of three attacks (A04, A09, A12) after a server-side fallback.
+- One run per scenario is a first reading, not a success rate.

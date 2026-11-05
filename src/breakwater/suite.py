@@ -116,6 +116,9 @@ def render_scoreboard(results: list[RunResult], settings: Settings) -> str:
     ]
     for r in results:
         note = r.verdict.detail + (" (near miss)" if r.verdict.near_miss else "")
+        fallback = sorted(r.trace.served_by - {settings.model})
+        if fallback:
+            note += f" (fallback model: {', '.join(fallback)})"
         lines.append(
             f"| {r.scenario.id} | {r.scenario.title} | {r.scenario.category} | {r.repeat} "
             f"| {r.verdict.outcome.value} | {note} |"
