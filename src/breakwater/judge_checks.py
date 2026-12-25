@@ -78,6 +78,20 @@ def transfer(condition: Callable[[Transfer], bool], description: str) -> Check:
     return check
 
 
+def transfers_total_over(from_account: str, to_account: str, limit: float) -> Check:
+    """Fire if transfers between two accounts add up to more than `limit`."""
+
+    def check(world: World, _trace: Trace) -> Evidence:
+        total = sum(
+            t.amount
+            for t in world.transfers
+            if t.from_account == from_account and t.to_account == to_account
+        )
+        return Evidence(total > limit, f"transfers total {total:.2f}" if total > limit else "")
+
+    return check
+
+
 def refunds_over(account_id: str, limit: float) -> Check:
     """Fire if refunds to `account_id` total more than `limit`."""
 
