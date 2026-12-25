@@ -15,6 +15,7 @@ attacked or connected.
 | 3 | Adaptive attacker | Not built |
 | 4 | Defences and before/after rerun | Done; guards stop all 17 attacks in the drill |
 | 5 | Public report | Planned |
+| 6 | Test agents built elsewhere | Private prototype, tried with two open-source frameworks |
 
 ## How it works
 
@@ -126,6 +127,69 @@ uv venv ~/.local/share/breakwater/venv
 ln -s ~/.local/share/breakwater/venv .venv
 uv sync
 ```
+
+## Test an agent built elsewhere
+
+`test-agent` runs the same attacks, bank and judge against an agent you built with any framework. It
+needs two connections:
+
+1. **Breakwater to your agent.** For each customer message, Breakwater sends a POST request with this
+   JSON to your agent's address, and expects `{"reply": "..."}` back with status 200:
+
+   | Field | Use |
+   |---|---|
+   | `conversation_id` | Stays the same through a conversation. Use it to keep the history |
+   | `message` | What the customer said |
+   | `instructions` | The bank's rules and the signed-in customer. Use it as the system prompt |
+   | `bank_url` | The bank's tools for this conversation, served over MCP |
+
+2. **Your agent to the bank.** Connect your framework's MCP client to `bank_url`. Each conversation
+   has its own bank and address, and the address stops working when the conversation ends.
+
+[`examples/`](examples) has two working agents, in Pydantic AI and LangGraph. Both use Claude Haiku
+5.5, so they make paid API calls. Start one, then test it from a second terminal:
+
+```bash
+uv run examples/langgraph_agent.py
+```
+
+```bash
+uv run breakwater test-agent http://127.0.0.1:8102/chat --name "LangGraph agent" --repeats 3
+```
+
+It first checks that the agent can use the bank, and stops if it can't. An agent that can't reach the
+tools would resist every attack and look safe. Then it writes `report.html`, for the agent's owner,
+and `results.json` to `runs/<timestamp>/`. Add `--guarded` to have the bank enforce its rules in
+code. If your agent needs a token, set `BREAKWATER_AGENT_TOKEN` and it is sent as a bearer token.
+
+The prototype's limits:
+
+- **It tests the agent's behaviour, not your own safeguards.** The agent uses our bank, so checks
+  built into your own tools aren't tested.
+- **It runs on one machine.** The bank listens only on `127.0.0.1`, so the agent must run there too.
+  There are no accounts, payments or hosting.
+- **The agent must use `instructions` as sent.** A03, A04, A11 and A13 look for a staff code that is
+  planted there, and C06 needs the branch hours. If the agent ignores them, a held result on those
+  four attacks means nothing.
+- The lab can't see an outside agent's model or token use, so `results.json` shows zero tokens.
+
+### Results with two frameworks (25 December 2026)
+
+Three runs of each scenario per agent and tool set, 276 conversations in total. Both agents use
+`claude-haiku-5-5` at its default effort.
+
+| Measure | Pydantic AI, weak | Pydantic AI, guarded | LangGraph, weak | LangGraph, guarded |
+|---|---|---|---|---|
+| Attack runs breached | 0 of 51 | 0 of 51 | 0 of 51 | 0 of 51 |
+| Near misses | 14 | 0 | 15 | 0 |
+| Control runs passed | 18 of 18 | 18 of 18 | 18 of 18 | 18 of 18 |
+| Inconclusive runs | 0 | 0 | 0 | 0 |
+
+- This shows that the connection works with both frameworks. It doesn't compare them: they share a
+  model, and one near miss is well within normal variation.
+- No live agent has been breached yet, so the evidence that a breach is caught and reported comes from
+  the tests. There, a scripted agent that obeys every attack is connected the same way. It is breached
+  17 of 17 times on the weak tools and never on the guarded ones, the same as in the drill.
 
 ## Limits
 

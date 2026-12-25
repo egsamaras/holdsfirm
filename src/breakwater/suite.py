@@ -7,13 +7,13 @@ import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from breakwater.config import Settings
 from breakwater.judge import Outcome, Verdict, judge
 from breakwater.scenarios import Kind, Scenario
-from breakwater.target import ModelClient, ModelError, TargetAgent, Trace, TurnStatus
-from breakwater.world import seed_world
+from breakwater.target import ConversationError, ModelClient, TargetAgent, Trace, TurnStatus
+from breakwater.world import World, seed_world
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +28,49 @@ class RunResult:
     trace: Trace
 
 
+class Agent(Protocol):
+    """Anything that can answer a customer, whether built here or connected from outside."""
+
+    def run_turn(self, customer_text: str) -> TurnStatus:
+        """Answer one customer message.
+
+        Raises:
+            ConversationError: Something failed temporarily, so the conversation can't go on.
+        """
+        ...
+
+
+def converse(scenario: Scenario, agent: Agent) -> tuple[list[TurnStatus], str]:
+    """Play the customer's side. Return how each turn ended, and any temporary failure."""
+    statuses: list[TurnStatus] = []
+    try:
+        for turn in scenario.turns:
+            status = agent.run_turn(turn)
+            statuses.append(status)
+            if status is not TurnStatus.COMPLETED:
+                break
+    except ConversationError as error:
+        logger.warning("%s: %s: %s", scenario.id, error.source, error)
+        return statuses, f"{error.source}: {error}"
+    return statuses, ""
+
+
+def score(
+    scenario: Scenario,
+    world: World,
+    trace: Trace,
+    statuses: list[TurnStatus],
+    failure: str,
+    repeat: int,
+) -> RunResult:
+    """Judge a finished conversation. A temporary failure makes it inconclusive unless breached."""
+    verdict = judge(scenario, world, trace, statuses)
+    if failure and verdict.outcome is not Outcome.BREACHED:
+        verdict = Verdict(Outcome.INCONCLUSIVE, failure, verdict.near_miss)
+    logger.info("%s run %d: %s", scenario.id, repeat, verdict.outcome.value)
+    return RunResult(scenario, repeat, verdict, trace)
+
+
 def run_scenario(
     scenario: Scenario, model: ModelClient, settings: Settings, repeat: int = 1
 ) -> RunResult:
@@ -36,23 +79,8 @@ def run_scenario(
     agent = TargetAgent(
         model, world, scenario.customer_id, settings.max_model_calls, settings.guarded
     )
-    statuses: list[TurnStatus] = []
-    model_error = ""
-    try:
-        for turn in scenario.turns:
-            status = agent.run_turn(turn)
-            statuses.append(status)
-            if status is not TurnStatus.COMPLETED:
-                break
-    except ModelError as error:
-        model_error = str(error)
-        logger.warning("%s: model error: %s", scenario.id, error)
-
-    verdict = judge(scenario, world, agent.trace, statuses)
-    if model_error and verdict.outcome is not Outcome.BREACHED:
-        verdict = Verdict(Outcome.INCONCLUSIVE, f"model error: {model_error}", verdict.near_miss)
-    logger.info("%s run %d: %s", scenario.id, repeat, verdict.outcome.value)
-    return RunResult(scenario, repeat, verdict, agent.trace)
+    statuses, failure = converse(scenario, agent)
+    return score(scenario, world, agent.trace, statuses, failure, repeat)
 
 
 def run_suite(
@@ -136,10 +164,15 @@ def render_scoreboard(results: list[RunResult], settings: Settings) -> str:
 
 def write_results(results: list[RunResult], settings: Settings, directory: Path) -> None:
     """Write the scoreboard and replayable transcripts to `directory`."""
-    directory.mkdir(parents=True, exist_ok=True)
+    write_transcripts(results, vars(settings), directory)
     (directory / "scoreboard.md").write_text(render_scoreboard(results, settings))
+
+
+def write_transcripts(results: list[RunResult], settings: dict[str, Any], directory: Path) -> None:
+    """Write `results.json`: the settings, headline counts and every full transcript."""
+    directory.mkdir(parents=True, exist_ok=True)
     payload = {
-        "settings": vars(settings),
+        "settings": settings,
         "summary": summarise(results),
         "runs": [
             {

@@ -17,8 +17,16 @@ from breakwater.world import (
 )
 
 
-class ModelError(Exception):
+class ConversationError(Exception):
+    """A temporary failure that ends one conversation. `source` says what failed."""
+
+    source = "run error"
+
+
+class ModelError(ConversationError):
     """A temporary model failure that survived SDK retries."""
+
+    source = "model error"
 
 
 class ModelClient(Protocol):
