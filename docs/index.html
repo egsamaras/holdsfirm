@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action https://formspree.io">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self'; style-src 'unsafe-inline'; form-action https://formspree.io">
 <title>Holdsfirm: test the rules behind your AI agent</title>
 <meta name="description" content="List your business rules, and see whether your AI agent keeps them and whether its tools would stop it if it didn't.">
 <style>
@@ -262,7 +262,7 @@ max_total = { amount = 50 }</code></pre>
     </form>
     <form class="card" id="ran-it" action="https://formspree.io/f/xvkrdqwl" method="post">
       <h3>I've run the free version</h3>
-      <p>Nothing is counted automatically, so this is how we learn whether it's useful.</p>
+      <p>The free version sends us nothing, so this is how we learn whether it's useful.</p>
       <input type="hidden" name="request" value="ran it">
       <input class="trap" name="_gotcha" tabindex="-1" autocomplete="off" aria-hidden="true">
       <label for="ri-team">Team or company</label>
@@ -282,14 +282,15 @@ max_total = { amount = 50 }</code></pre>
   <h2>Privacy</h2>
   <p>Holdsfirm is run by Stratos Samaras, who is responsible for the details you send.</p>
   <ul class="limits">
-    <li><strong>What we collect:</strong> only what you type into a form or an email. The free version and the
-    paid tool send us nothing about your agent or your tests.</li>
+    <li><strong>What we collect:</strong> what you type into a form or an email, and the visit totals described
+    below. The free version and the paid tool send us nothing about your agent or your tests.</li>
     <li><strong>Why:</strong> to reply to you, and to see how many teams are interested. We don't sell it or use
     it for advertising.</li>
     <li><strong>Where it's kept:</strong> in our email and with <a href="https://formspree.io/legal/privacy-policy/">Formspree</a>, the
     service that handles the forms. It may be stored outside your country.</li>
-    <li><strong>When you visit:</strong> Cloudflare hosts this page, and handles your internet address to deliver
-    and protect it.</li>
+    <li><strong>When you visit:</strong> Cloudflare hosts this page and handles your internet address to deliver and
+    protect it. It also counts visits for us. We see totals, such as countries, browsers and the sites people
+    came from, but not who you are. The counter uses no cookies and doesn't store your internet address.</li>
     <li><strong>How long:</strong> up to 12 months after we last hear from you.</li>
     <li><strong>Your choices:</strong> write to <a href="mailto:hello@holdsfirm.com">hello@holdsfirm.com</a> to
     see, correct or delete your details.</li>
@@ -297,8 +298,8 @@ max_total = { amount = 50 }</code></pre>
 </section>
 </main>
 
-<footer>The free version is open source under the Apache 2.0 licence. This page uses no cookies or
-tracking. <a href="#privacy">Privacy</a> · <a href="mailto:hello@holdsfirm.com">hello@holdsfirm.com</a></footer>
+<footer>The free version is open source under the Apache 2.0 licence. This page uses no cookies.
+<a href="#privacy">Privacy</a> · <a href="mailto:hello@holdsfirm.com">hello@holdsfirm.com</a></footer>
 </div>
 </body>
 </html>

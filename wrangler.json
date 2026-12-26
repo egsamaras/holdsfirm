@@ -1,0 +1,9 @@
+{
+  "name": "round-dust-42b8",
+  "compatibility_date": "2026-12-26",
+  "assets": { "directory": "./docs", "not_found_handling": "404-page" },
+  "routes": [{ "pattern": "holdsfirm.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_metrics": false
+}

@@ -1,5 +1,6 @@
 """The public page must not go live half-connected, and its figures must match the code."""
 
+import json
 import re
 from pathlib import Path
 
@@ -83,5 +84,14 @@ def test_the_security_settings_let_the_forms_work():
     headers = (ROOT / "docs/_headers").read_text()
     assert "form-action https://formspree.io" in headers
     assert "Referrer-Policy: strict-origin-when-cross-origin" in headers
+    counter = "script-src https://static.cloudflareinsights.com; connect-src 'self'"
+    assert counter in headers and counter in PAGE
+    assert "counts visits for us" in PAGE and "tracking" not in PAGE
     for page in (ROOT / "docs").glob("*.html"):
         assert "<script" not in page.read_text(), page.name
+
+
+def test_the_upload_sends_the_right_folder_to_our_address():
+    settings = json.loads((ROOT / "wrangler.json").read_text())
+    assert settings["assets"] == {"directory": "./docs", "not_found_handling": "404-page"}
+    assert settings["routes"] == [{"pattern": "holdsfirm.com", "custom_domain": True}]

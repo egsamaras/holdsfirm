@@ -6,3 +6,5 @@ runs/
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
+.wrangler/
+node_modules/
