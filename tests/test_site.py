@@ -63,3 +63,25 @@ def test_the_command_points_to_a_real_form():
     from holdsfirm.cli import TELL_US
 
     assert f'id="{TELL_US.partition("#")[2]}"' in PAGE
+
+
+def test_every_link_uses_our_own_address():
+    for name in ("README.md", "pyproject.toml", "src/holdsfirm/cli.py", "docs/index.html"):
+        text = (ROOT / name).read_text()
+        assert "github.io" not in text, name
+        for section in re.findall(r"https://holdsfirm\.com/#([\w-]+)", text):
+            assert f'id="{section}"' in PAGE, section
+
+
+def test_only_the_public_files_are_uploaded():
+    files = {path.name for path in (ROOT / "docs").rglob("*") if path.name != ".DS_Store"}
+    reports = {"rules-report.html", "sample-report.html", "langgraph-report.html"}
+    assert files == reports | {"index.html", "404.html", "_headers"}
+
+
+def test_the_security_settings_let_the_forms_work():
+    headers = (ROOT / "docs/_headers").read_text()
+    assert "form-action https://formspree.io" in headers
+    assert "Referrer-Policy: strict-origin-when-cross-origin" in headers
+    for page in (ROOT / "docs").glob("*.html"):
+        assert "<script" not in page.read_text(), page.name

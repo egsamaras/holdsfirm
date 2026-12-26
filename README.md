@@ -106,10 +106,10 @@ Check the normal tasks first. An agent that refuses everything also resists ever
 ## Tell us you ran it
 
 Holdsfirm sends no usage data, so we only know it's useful if you say so. If you've run it,
-[tell us](https://egsamaras.github.io/holdsfirm/#ran-it). It takes a few seconds.
+[tell us](https://holdsfirm.com/#ran-it). It takes a few seconds.
 
 A paid version that tests your own tools and business rules is planned. [Ask for early
-access](https://egsamaras.github.io/holdsfirm/#early-access).
+access](https://holdsfirm.com/#early-access).
 
 ## Develop
 

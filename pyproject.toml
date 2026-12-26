@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://egsamaras.github.io/holdsfirm/"
+Homepage = "https://holdsfirm.com/"
 Repository = "https://github.com/egsamaras/holdsfirm"
 
 [project.scripts]
