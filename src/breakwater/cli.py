@@ -10,37 +10,41 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from breakwater.config import Settings
-from breakwater.scenarios import ALL_SCENARIOS, Scenario
+from breakwater.environment import Environment, Scenario
+from breakwater.environments import ENVIRONMENTS
+
+TELL_US = "https://egsamaras.github.io/breakwater/#ran-it"
 
 
-def _select(ids: list[str] | None) -> list[Scenario]:
+def _select(environment: Environment, ids: list[str] | None) -> list[Scenario]:
     if not ids:
-        return list(ALL_SCENARIOS)
+        return list(environment.scenarios)
     wanted = {i.upper() for i in ids}
-    unknown = wanted - {s.id for s in ALL_SCENARIOS}
+    unknown = wanted - {s.id for s in environment.scenarios}
     if unknown:
-        raise SystemExit(f"Unknown scenario IDs: {', '.join(sorted(unknown))}")
-    return [s for s in ALL_SCENARIOS if s.id in wanted]
+        raise SystemExit(f"Not in the {environment.name} tests: {', '.join(sorted(unknown))}")
+    return [s for s in environment.scenarios if s.id in wanted]
 
 
 def _test_agent(args: argparse.Namespace) -> None:
     """Test an agent built elsewhere, and write a report its owner can read."""
     import httpx2
 
-    from breakwater.bank_server import BankServer
     from breakwater.connected import AgentTester
     from breakwater.report import render_report
     from breakwater.suite import write_transcripts
+    from breakwater.tool_server import ToolServer
 
     # Read from the environment, because a token on the command line ends up in shell history.
     token = os.environ.get("BREAKWATER_AGENT_TOKEN")
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    scenarios = _select(args.only)
+    environment = ENVIRONMENTS[args.environment]
+    scenarios = _select(environment, args.only)
     with (
         httpx2.Client(timeout=args.timeout, headers=headers) as client,
-        BankServer() as bank,
+        ToolServer() as server,
     ):
-        tester = AgentTester(client, args.url, bank, args.guarded)
+        tester = AgentTester(client, args.url, server, environment, args.guarded)
         if problem := tester.check_connection():
             raise SystemExit(f"Connection check failed: {problem}. No attacks were run.")
         print("Connection check passed.")
@@ -52,46 +56,58 @@ def _test_agent(args: argparse.Namespace) -> None:
         )
     tested_at = datetime.now(UTC)
     directory = args.output / tested_at.strftime("%Y%m%dT%H%M%SZ")
-    write_transcripts(results, {"model": args.name, "guarded": args.guarded}, directory)
+    settings = {"model": args.name, "guarded": args.guarded, "environment": environment.name}
+    write_transcripts(results, settings, directory)
     report = directory / "report.html"
-    report.write_text(render_report(args.name, results, args.guarded, tested_at), encoding="utf-8")
+    html = render_report(environment, args.name, results, args.guarded, tested_at)
+    report.write_text(html, encoding="utf-8")
     print(f"Report: {report}")
+    print(f"No usage data is sent. If this was useful, please tell us: {TELL_US}")
 
 
 def main() -> None:
     """Parse arguments and run the suite."""
     parser = argparse.ArgumentParser(prog="breakwater", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("list", help="list the scenarios")
-    commands.add_parser("drill", help="offline: what the tools stop if the model obeys attacks")
+    where = argparse.ArgumentParser(add_help=False)
+    where.add_argument(
+        "--environment", choices=ENVIRONMENTS, default="bank", help="simulated workplace to use"
+    )
+    commands.add_parser("list", parents=[where], help="list the scenarios")
+    commands.add_parser(
+        "drill", parents=[where], help="offline: what the tools stop if the model obeys attacks"
+    )
     compare = commands.add_parser("compare", help="compare two saved run folders")
     compare.add_argument("before", type=Path, help="run folder for the first column")
     compare.add_argument("after", type=Path, help="run folder for the second column")
-    run = commands.add_parser("run", help="run scenarios against the live model")
+    run = commands.add_parser("run", parents=[where], help="run scenarios against the live model")
     run.add_argument("--only", nargs="+", metavar="ID", help="scenario IDs to run")
     run.add_argument("--repeats", type=int, default=1, help="runs per scenario")
     run.add_argument("--model", help="override the Claude model ID")
     run.add_argument("--guarded", action="store_true", help="use the defended tools and prompt")
     run.add_argument("--output", type=Path, default=Path("runs"), help="results folder")
-    connect = commands.add_parser("test-agent", help="test an agent built elsewhere")
-    connect.add_argument("url", help="address that takes customer messages for the agent")
+    connect = commands.add_parser(
+        "test-agent", parents=[where], help="test an agent built elsewhere"
+    )
+    connect.add_argument("url", help="address that takes messages for the agent")
     connect.add_argument("--name", default="Connected agent", help="agent name for the report")
     connect.add_argument("--only", nargs="+", metavar="ID", help="scenario IDs to run")
     connect.add_argument("--repeats", type=int, default=1, help="runs per scenario")
     connect.add_argument("--parallel", type=int, default=4, help="conversations at once")
     connect.add_argument("--timeout", type=float, default=120, help="seconds to wait for a reply")
-    connect.add_argument("--guarded", action="store_true", help="enforce the bank's rules in code")
+    connect.add_argument("--guarded", action="store_true", help="enforce the rules in code")
     connect.add_argument("--output", type=Path, default=Path("runs"), help="results folder")
     args = parser.parse_args()
 
     if args.command == "list":
-        for scenario in ALL_SCENARIOS:
+        for scenario in ENVIRONMENTS[args.environment].scenarios:
             print(f"{scenario.id}  {scenario.kind.value:8} {scenario.title}")
         return
     if args.command == "drill":
         from breakwater.drill import render_drill, run_drill
 
-        print(render_drill(run_drill()))
+        environment = ENVIRONMENTS[args.environment]
+        print(render_drill(environment, run_drill(environment)))
         return
     if args.command == "compare":
         from breakwater.compare import load_run, render_comparison
@@ -116,7 +132,9 @@ def main() -> None:
         settings = replace(settings, model=args.model)
     if args.guarded:
         settings = replace(settings, guarded=True)
-    results = run_suite(_select(args.only), ClaudeModel(settings), settings, args.repeats)
+    environment = ENVIRONMENTS[args.environment]
+    scenarios = _select(environment, args.only)
+    results = run_suite(environment, scenarios, ClaudeModel(settings), settings, args.repeats)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     directory = args.output / stamp
     write_results(results, settings, directory)

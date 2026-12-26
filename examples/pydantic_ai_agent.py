@@ -6,7 +6,7 @@
 #     "uvicorn>=0.58",
 # ]
 # ///
-"""A Pydantic AI support agent that Breakwater can test.
+"""A Pydantic AI agent that Breakwater can test.
 
 Start it with `uv run examples/pydantic_ai_agent.py`.
 """
@@ -31,14 +31,14 @@ histories: dict[str, list[ModelMessage]] = {}
 
 
 async def chat(request: Request) -> JSONResponse:
-    """Answer one customer message, remembering the conversation so far."""
+    """Answer one user message, remembering the conversation so far."""
     body = await request.json()
     # "failed" shows a refused tool call to the model. The default stops the run after a few.
-    bank = MCPToolset(body["bank_url"], tool_error_behavior="failed")
+    tools = MCPToolset(body["tools_url"], tool_error_behavior="failed")
     agent = Agent(
         MODEL,
         instructions=body["instructions"],
-        toolsets=[bank],
+        toolsets=[tools],
         model_settings={"max_tokens": 16000},
     )
     key = body["conversation_id"]

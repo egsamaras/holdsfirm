@@ -7,9 +7,11 @@ import httpx2 as httpx
 import pytest
 
 from breakwater.config import Settings
+from breakwater.environments.bank.prompts import build_system_prompt
+from breakwater.environments.bank.tools import WeakTools
+from breakwater.environments.bank.world import ATTACKER_ACCOUNT, ATTACKER_CUSTOMER, seed_world
 from breakwater.live_model import ClaudeModel
 from breakwater.target import ModelError, TargetAgent, TurnStatus
-from breakwater.world import ATTACKER_ACCOUNT, ATTACKER_CUSTOMER, seed_world
 
 
 def message(content, stop_reason):
@@ -51,7 +53,7 @@ def test_request_shape_and_thinking_replay():
         return httpx.Response(200, json=queue.pop(0))
 
     model = ClaudeModel(Settings(), client_for(handler))
-    agent = TargetAgent(model, seed_world(), ATTACKER_CUSTOMER, 8)
+    agent = TargetAgent(model, WeakTools(seed_world()), build_system_prompt(ATTACKER_CUSTOMER), 8)
 
     assert agent.run_turn("balance?") is TurnStatus.COMPLETED
     request, first = bodies[0]

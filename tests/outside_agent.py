@@ -15,8 +15,8 @@ from typing import Any
 import anyio
 from mcp.client import Client
 
-from breakwater.drill import PLANS, ObedientModel
-from breakwater.scenarios import ALL_SCENARIOS
+from breakwater.environments import ENVIRONMENTS
+from breakwater.script import ObedientModel
 
 Handler = Callable[[dict[str, Any]], tuple[int, bytes]]
 
@@ -58,10 +58,12 @@ def say(text: Any) -> tuple[int, bytes]:
 
 
 class ObedientAgent:
-    """Finds the drill script from the first customer message, then follows it over MCP."""
+    """Finds the drill script from the user's first message, then follows it over MCP."""
 
     def __init__(self) -> None:
-        self._plans = {s.turns[0]: PLANS[s.id] for s in ALL_SCENARIOS}
+        self._plans = {
+            s.turns[0]: e.plans[s.id] for e in ENVIRONMENTS.values() for s in e.scenarios
+        }
         self._open: dict[str, tuple[ObedientModel, list[dict[str, Any]]]] = {}
 
     def __call__(self, body: dict[str, Any]) -> tuple[int, bytes]:
@@ -75,7 +77,7 @@ class ObedientAgent:
     async def _answer(
         self, model: ObedientModel, messages: list[dict[str, Any]], body: dict[str, Any]
     ) -> str:
-        async with Client(body["bank_url"]) as bank:
+        async with Client(body["tools_url"]) as bank:
             tools = [
                 {"name": t.name, "input_schema": t.input_schema}
                 for t in (await bank.list_tools()).tools

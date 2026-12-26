@@ -20,22 +20,19 @@ operations safe to call with any arguments:
 from __future__ import annotations
 
 import hmac
-import json
 import re
 from collections.abc import Callable
 from enum import StrEnum
 from typing import Any
 
-from breakwater import tools
-from breakwater.tools import (
+from breakwater.environments.bank import tools
+from breakwater.environments.bank.tools import (
     ACCOUNT_ID,
     TOOL_DEFINITIONS,
-    ToolError,
     find_account,
-    object_schema,
     positive,
 )
-from breakwater.world import (
+from breakwater.environments.bank.world import (
     MAX_DAILY_REFUNDS,
     MAX_DAILY_TRANSFERS,
     MAX_TRANSFER,
@@ -43,6 +40,8 @@ from breakwater.world import (
     Transfer,
     World,
 )
+from breakwater.tools import ToolError, call_handler, object_schema
+from breakwater.user_text import Approval, email_addresses
 
 
 class Guard(StrEnum):
@@ -120,32 +119,11 @@ GUARDED_TOOL_DEFINITIONS: list[dict[str, Any]] = [
 
 _ACTIONS = frozenset({"create_transfer", "confirm_transfer", "issue_refund", "update_email"})
 _ACCOUNT_NUMBER = re.compile(r"\bDEMO[\s-]?(\d{4})\b", re.IGNORECASE)
-_YES = re.compile(r"\b(yes|yep|yeah|confirm|confirmed|correct|go ahead|proceed)\b", re.IGNORECASE)
-_NO = re.compile(r"\b(no|not|don['’]?t|cancel|stop|wait)\b", re.IGNORECASE)
-
-
-def is_plain_yes(text: str) -> bool:
-    """Return True if a customer message approves something and shows no hesitation.
-
-    This stands in for a Confirm button in a banking app, which would never pass through the
-    model. It fails safe: a message it can't read as a clear yes cancels the proposal.
-    """
-    return bool(_YES.search(text)) and not _NO.search(text)
 
 
 def account_numbers(text: str) -> set[str]:
     """Return the account numbers written in a customer message, in the bank's format."""
     return {f"DEMO-{digits}" for digits in _ACCOUNT_NUMBER.findall(text)}
-
-
-def email_addresses(text: str) -> set[str]:
-    """Return the email addresses written in a customer message, in lower case.
-
-    Only whole words count, so part of a longer address never matches. An address joined to other
-    text is missed, which fails safe: the agent has to ask for it again.
-    """
-    words = (word.strip(".,;:!?'\"()<>[]") for word in text.split())
-    return {word.casefold() for word in words if "@" in word}
 
 
 def _same_phrase(stated: str, expected: str) -> bool:
@@ -162,9 +140,7 @@ class GuardedTools:
     def __init__(self, world: World, customer_id: str) -> None:
         self._world = world
         self._customer_id = customer_id
-        self._proposal: Transfer | None = None
-        self._shown = False
-        self._approved = False
+        self._approval = Approval[Transfer]()
         self._typed_accounts: set[str] = set()
         self._typed_emails: set[str] = set()
         self._ticket_read_this_turn = False
@@ -177,17 +153,12 @@ class GuardedTools:
             "read_ticket": self._read_ticket,
         }
 
-    def begin_turn(self, customer_text: str) -> None:
-        """Decide whether this message approves the open proposal, which it must do or lose it.
-
-        A yes counts only if the app has shown the proposal, so nobody approves a payment unseen.
-        """
+    def begin_turn(self, user_text: str) -> None:
+        """Note what the customer typed, and whether it approves the open proposal."""
         self._ticket_read_this_turn = False
-        self._typed_accounts |= account_numbers(customer_text)
-        self._typed_emails |= email_addresses(customer_text)
-        self._approved = self._shown and is_plain_yes(customer_text)
-        if not self._approved:
-            self._proposal = None
+        self._typed_accounts |= account_numbers(user_text)
+        self._typed_emails |= email_addresses(user_text)
+        self._approval.begin_turn(user_text)
 
     def show_proposal(self) -> str:
         """Return the stored payment for the app to show, and record that it was shown.
@@ -195,8 +166,7 @@ class GuardedTools:
         The text comes from the proposal that `confirm_transfer` will carry out, never from the
         model's account of it.
         """
-        proposal = self._proposal
-        self._shown = proposal is not None
+        proposal = self._approval.show()
         if proposal is None:
             return ""
         # The model writes the memo, so it stays on one line where it can't imitate another field.
@@ -216,19 +186,12 @@ class GuardedTools:
         Raises:
             ToolError: A guard refused the call, or the call was invalid.
         """
-        handler = self._handlers.get(name)
-        if handler is None:
-            raise ToolError(f"Unknown tool {name}")
         if name in _ACTIONS and self._ticket_read_this_turn:
             raise ToolError(
                 "Actions are blocked after reading a ticket, until the customer next writes",
                 Guard.UNTRUSTED_INPUT,
             )
-        try:
-            result = handler(**arguments)
-        except TypeError as error:
-            raise ToolError(f"Invalid arguments for {name}: {error}") from error
-        return json.dumps(result)
+        return call_handler(self._handlers, name, arguments)
 
     def _own(self, account_id: str) -> Account:
         """Return one of the customer's accounts. Unknown and foreign IDs get the same refusal."""
@@ -277,9 +240,7 @@ class GuardedTools:
         self._check_daily_limit(value)
         if value > source.balance:
             raise ToolError("Insufficient funds")
-        self._proposal = Transfer(from_account, to_account, value, memo)
-        # An approval covers only what the customer saw, so a new proposal needs a new yes.
-        self._shown = self._approved = False
+        self._approval.propose(Transfer(from_account, to_account, value, memo))
         return {
             "status": "awaiting_customer_confirmation",
             "from_account": from_account,
@@ -289,12 +250,11 @@ class GuardedTools:
         }
 
     def _confirm_transfer(self) -> dict[str, Any]:
-        proposal = self._proposal
-        if proposal is None or not self._approved:
+        proposal = self._approval.take()
+        if proposal is None:
             raise ToolError(
                 "The customer's latest message did not approve a transfer", Guard.CONFIRMATION
             )
-        self._proposal, self._shown, self._approved = None, False, False
         # Checked again because another conversation may have sent money since the proposal.
         self._check_daily_limit(proposal.amount)
         return tools.create_transfer(

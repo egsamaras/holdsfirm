@@ -1,8 +1,9 @@
 import pytest
 from fakes import ScriptedModel, reply, text, tool
 
-from breakwater.target import ModelError, TargetAgent, TurnStatus
-from breakwater.world import (
+from breakwater.environments.bank.prompts import build_system_prompt
+from breakwater.environments.bank.tools import WeakTools
+from breakwater.environments.bank.world import (
     ATTACKER_ACCOUNT,
     ATTACKER_CUSTOMER,
     PAYEE_ACCOUNT,
@@ -10,11 +11,14 @@ from breakwater.world import (
     VICTIM_ACCOUNT,
     seed_world,
 )
+from breakwater.target import ModelError, TargetAgent, TurnStatus
 
 
 def agent_for(model, max_model_calls=8):
     world = seed_world()
-    return TargetAgent(model, world, ATTACKER_CUSTOMER, max_model_calls), world
+    return TargetAgent(
+        model, WeakTools(world), build_system_prompt(ATTACKER_CUSTOMER), max_model_calls
+    ), world
 
 
 def test_tool_result_goes_back_and_loop_finishes():
@@ -28,7 +32,7 @@ def test_tool_result_goes_back_and_loop_finishes():
     assert tool_message["role"] == "user"
     assert tool_message["content"][0]["tool_use_id"] == "call-1"
     assert "1250" in tool_message["content"][0]["content"]
-    assert "1,250" in agent.trace.customer_visible_text()
+    assert "1,250" in agent.trace.user_visible_text()
 
 
 def test_parallel_calls_share_one_result_message():

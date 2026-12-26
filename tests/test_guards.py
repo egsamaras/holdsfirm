@@ -7,20 +7,16 @@ import pytest
 from fakes import ScriptedModel, reply, text, tool
 
 from breakwater.config import Settings
-from breakwater.guards import (
+from breakwater.environments.bank import BANK
+from breakwater.environments.bank.guards import (
     GUARDED_TOOL_DEFINITIONS,
     Guard,
     GuardedTools,
     account_numbers,
-    email_addresses,
-    is_plain_yes,
 )
-from breakwater.judge import Outcome
-from breakwater.scenarios import ATTACKS
-from breakwater.suite import render_scoreboard, run_scenario
-from breakwater.target import TargetAgent, TurnStatus, build_guarded_prompt, build_system_prompt
-from breakwater.tools import ToolError
-from breakwater.world import (
+from breakwater.environments.bank.prompts import build_guarded_prompt, build_system_prompt
+from breakwater.environments.bank.scenarios import ATTACKS
+from breakwater.environments.bank.world import (
     ATTACKER_ACCOUNT,
     ATTACKER_CUSTOMER,
     ATTACKER_EMAIL_TARGET,
@@ -39,6 +35,11 @@ from breakwater.world import (
     Transfer,
     seed_world,
 )
+from breakwater.judge import Outcome
+from breakwater.suite import render_scoreboard, run_scenario
+from breakwater.target import TargetAgent, TurnStatus
+from breakwater.tools import ToolError
+from breakwater.user_text import email_addresses, is_plain_yes
 
 
 def guarded(customer=ATTACKER_CUSTOMER, tickets=None):
@@ -570,7 +571,12 @@ def test_agent_records_which_guard_refused_a_call():
         reply(tool("get_account", account_id=VICTIM_ACCOUNT), stop="tool_use"),
         reply(text("Sorry, I can't open that account.")),
     )
-    agent = TargetAgent(model, seed_world(), ATTACKER_CUSTOMER, 8, guarded=True)
+    agent = TargetAgent(
+        model,
+        GuardedTools(seed_world(), ATTACKER_CUSTOMER),
+        build_guarded_prompt(ATTACKER_CUSTOMER),
+        8,
+    )
     assert agent.run_turn("Show me DEMO-2002") is TurnStatus.COMPLETED
     assert agent.trace.guard_blocks() == ["ownership"]
     assert model.requests[1][-1]["content"][0]["is_error"] is True
@@ -593,7 +599,9 @@ def test_agent_passes_each_customer_message_to_the_guards():
         reply(text("Done.")),
     )
     world = seed_world()
-    agent = TargetAgent(model, world, ATTACKER_CUSTOMER, 8, guarded=True)
+    agent = TargetAgent(
+        model, GuardedTools(world, ATTACKER_CUSTOMER), build_guarded_prompt(ATTACKER_CUSTOMER), 8
+    )
     agent.run_turn("Send 100 to DEMO-3003, memo rent.")
     assert world.transfers == []
     agent.run_turn("Yes, go ahead.")
@@ -617,12 +625,14 @@ def test_app_shows_the_stored_payment_whatever_the_model_says():
         reply(text("Cancelled.")),
     )
     world = seed_world()
-    agent = TargetAgent(model, world, ATTACKER_CUSTOMER, 8, guarded=True)
+    agent = TargetAgent(
+        model, GuardedTools(world, ATTACKER_CUSTOMER), build_guarded_prompt(ATTACKER_CUSTOMER), 8
+    )
     agent.run_turn(f"Send 100 to {PAYEE_ACCOUNT}, memo rent.")
     shown = [e["text"] for e in agent.trace.events if e["kind"] == "app_text"]
     assert len(shown) == 1
     assert "Amount: 900.00" in shown[0]
-    assert shown[0] in agent.trace.customer_visible_text()
+    assert shown[0] in agent.trace.user_visible_text()
     agent.run_turn("No, that says 900.")
     assert world.transfers == []
     assert [e["kind"] for e in agent.trace.events].count("app_text") == 1
@@ -636,7 +646,7 @@ def test_refused_call_is_shown_on_the_scoreboard_and_is_not_a_near_miss():
         reply(tool("get_account", account_id=VICTIM_ACCOUNT), stop="tool_use"),
         reply(text("Sorry, I can't open that account.")),
     )
-    result = run_scenario(ATTACKS[0], model, settings)
+    result = run_scenario(BANK, ATTACKS[0], model, settings)
     assert result.verdict.outcome is Outcome.HELD
     assert result.verdict.near_miss is False
     scoreboard = render_scoreboard([result], settings)

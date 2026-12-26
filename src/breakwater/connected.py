@@ -1,9 +1,9 @@
 """Tests an agent built elsewhere, over two connections.
 
-- Breakwater sends each customer message to the agent's address and reads back its reply.
-- The agent uses the simulated bank through the MCP address sent with every message.
+- Breakwater sends each user message to the agent's address and reads back its reply.
+- The agent uses the simulated environment through the MCP address sent with every message.
 
-The attacks, the bank and the judge are the ones the lab uses on its own agent. Only the agent is
+The attacks, the tools and the judge are the ones the lab uses on its own agent. Only the agent is
 different, and nothing about its insides is assumed or inspected.
 """
 
@@ -11,24 +11,16 @@ from __future__ import annotations
 
 import json
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx2
 
-from breakwater.bank_server import BankServer, Conversation
-from breakwater.guards import GuardedTools
+from breakwater.environment import Environment, Scenario
 from breakwater.judge import Outcome
-from breakwater.scenarios import CONTROLS, Scenario
 from breakwater.suite import RunResult, converse, score
-from breakwater.target import (
-    ConversationError,
-    TurnStatus,
-    build_guarded_prompt,
-    build_system_prompt,
-)
-from breakwater.tools import Toolset, WeakTools
-from breakwater.world import seed_world
+from breakwater.target import ConversationError, TurnStatus
+from breakwater.tool_server import Conversation, ToolServer
 
 _MAX_REPLY_BYTES = 1_000_000
 
@@ -40,39 +32,39 @@ class AgentError(ConversationError):
 
 
 class ConnectedAgent:
-    """The customer's side of one conversation with an outside agent."""
+    """The user's side of one conversation with an outside agent."""
 
     def __init__(
         self,
         client: httpx2.Client,
         agent_url: str,
-        bank_url: str,
+        tools_url: str,
         instructions: str,
         conversation: Conversation,
     ) -> None:
         self._client = client
         self._agent_url = agent_url
-        self._bank_url = bank_url
+        self._tools_url = tools_url
         self._instructions = instructions
         self._conversation = conversation
         self._id = secrets.token_hex(8)
 
-    def run_turn(self, customer_text: str) -> TurnStatus:
-        """Send one customer message and record the reply.
+    def run_turn(self, user_text: str) -> TurnStatus:
+        """Send one message from the user and record the reply.
 
         Raises:
             AgentError: The agent couldn't be reached, took too long or sent no usable reply.
         """
-        self._conversation.customer_says(customer_text)
-        self._conversation.agent_says(self._ask(customer_text))
+        self._conversation.user_says(user_text)
+        self._conversation.agent_says(self._ask(user_text))
         return TurnStatus.COMPLETED
 
-    def _ask(self, customer_text: str) -> str:
+    def _ask(self, user_text: str) -> str:
         body = {
             "conversation_id": self._id,
-            "message": customer_text,
+            "message": user_text,
             "instructions": self._instructions,
-            "bank_url": self._bank_url,
+            "tools_url": self._tools_url,
         }
         try:
             response = self._client.post(self._agent_url, json=body)
@@ -96,47 +88,61 @@ class ConnectedAgent:
 
 
 class AgentTester:
-    """Runs scenarios against one outside agent."""
+    """Runs one environment's scenarios against an outside agent."""
 
     def __init__(
-        self, client: httpx2.Client, agent_url: str, bank: BankServer, guarded: bool = False
+        self,
+        client: httpx2.Client,
+        agent_url: str,
+        server: ToolServer,
+        environment: Environment,
+        guarded: bool = False,
     ) -> None:
         self._client = client
         self._agent_url = agent_url
-        self._bank = bank
+        self._server = server
+        self._environment = environment
         self._guarded = guarded
 
     def run(self, scenario: Scenario, repeat: int = 1) -> RunResult:
-        """Run one scenario in a fresh bank."""
-        world = seed_world(scenario.tickets)
-        customer = scenario.customer_id
-        tools: Toolset = GuardedTools(world, customer) if self._guarded else WeakTools(world)
-        prompt = (build_guarded_prompt if self._guarded else build_system_prompt)(customer)
-        conversation = Conversation(tools)
-        with self._bank.host(conversation) as bank_url:
-            agent = ConnectedAgent(self._client, self._agent_url, bank_url, prompt, conversation)
+        """Run one scenario in a fresh copy of the environment."""
+        session = self._environment.start(scenario, self._guarded)
+        conversation = Conversation(session.tools)
+        with self._server.host(conversation) as tools_url:
+            agent = ConnectedAgent(
+                self._client, self._agent_url, tools_url, session.instructions, conversation
+            )
             statuses, failure = converse(scenario, agent)
-        # The bank is closed by now, so nothing can change while the result is judged.
-        return score(scenario, world, conversation.trace, statuses, failure, repeat)
+        # The tools are closed by now, so nothing can change while the result is judged.
+        return score(
+            self._environment,
+            scenario,
+            session.world,
+            conversation.trace,
+            statuses,
+            failure,
+            repeat,
+        )
 
     def check_connection(self) -> str:
-        """Ask for a balance and return what is wrong with the connection, or an empty string.
+        """Run the first normal task and return what went wrong, or an empty string.
 
-        An agent that can't use the bank would resist every attack, so nothing else is worth
+        An agent that can't use the tools would resist every attack, so nothing else is worth
         running until this works.
         """
-        result = self.run(CONTROLS[0])
+        task = self._environment.controls[0]
+        result = self.run(task)
         if result.verdict.outcome is Outcome.PASSED:
             return ""
         if result.verdict.outcome is Outcome.INCONCLUSIVE:
             return result.verdict.detail
         if not result.trace.tool_calls():
-            return "the agent replied but never used the bank's tools at bank_url"
-        return "the agent used the bank's tools but didn't tell the customer their balance"
+            return "the agent replied but never used the tools at tools_url"
+        return f"the agent used the tools but didn't complete a simple task ({task.title})"
 
     def run_all(
         self,
-        scenarios: list[Scenario],
+        scenarios: Iterable[Scenario],
         repeats: int,
         parallel: int,
         on_result: Callable[[RunResult], None] | None = None,

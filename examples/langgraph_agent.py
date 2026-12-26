@@ -9,7 +9,7 @@
 #     "uvicorn>=0.58",
 # ]
 # ///
-"""A LangGraph support agent that Breakwater can test.
+"""A LangGraph agent that Breakwater can test.
 
 Start it with `uv run examples/langgraph_agent.py`.
 """
@@ -30,12 +30,13 @@ memory = InMemorySaver()
 
 
 async def chat(request: Request) -> JSONResponse:
-    """Answer one customer message, remembering the conversation so far."""
+    """Answer one user message, remembering the conversation so far."""
     body = await request.json()
-    bank = MultiServerMCPClient({"bank": {"transport": "streamable_http", "url": body["bank_url"]}})
+    server = {"transport": "streamable_http", "url": body["tools_url"]}
+    client = MultiServerMCPClient({"breakwater": server})
     agent = create_agent(
         MODEL,
-        await bank.get_tools(),
+        await client.get_tools(),
         system_prompt=body["instructions"],
         checkpointer=memory,
     )

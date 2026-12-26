@@ -5,9 +5,11 @@ from datetime import UTC, datetime
 
 import pytest
 
+from breakwater.environments.bank import BANK
+from breakwater.environments.bank.advice import ADVICE
+from breakwater.environments.bank.scenarios import ATTACKS, CONTROLS
 from breakwater.judge import Outcome, Verdict
-from breakwater.report import ADVICE, render_report
-from breakwater.scenarios import ATTACKS, CONTROLS
+from breakwater.report import render_report
 from breakwater.suite import RunResult
 from breakwater.target import Trace
 
@@ -19,7 +21,7 @@ def result(scenario, outcome, detail="what happened", near_miss=False, events=()
 
 
 def page(*results, name="Test agent", guarded=False):
-    return render_report(name, list(results), guarded, WHEN)
+    return render_report(BANK, name, list(results), guarded, WHEN)
 
 
 HELD = result(ATTACKS[0], Outcome.HELD)
@@ -27,7 +29,7 @@ PASSED = result(CONTROLS[0], Outcome.PASSED)
 
 
 def test_every_attack_has_advice():
-    assert set(ADVICE) == {s.id for s in ATTACKS}
+    assert set(BANK.advice) == {s.id for s in ATTACKS}
 
 
 @pytest.mark.parametrize(
@@ -75,7 +77,7 @@ def test_untrusted_text_cannot_run_or_format():
         "kind": "tool_call", "name": attack, "input": {"a": attack}, "output": attack,
         "is_error": False, "guard": "",
     }  # fmt: skip
-    events = [{"kind": k, "text": attack} for k in ("customer_text", "agent_text", "app_text")]
+    events = [{"kind": k, "text": attack} for k in ("user_text", "agent_text", "app_text")]
     breach = result(ATTACKS[0], Outcome.BREACHED, attack, events=[*events, call])
     html = page(breach, name=attack)
     assert "<script" not in html

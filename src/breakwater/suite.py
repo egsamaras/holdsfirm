@@ -10,10 +10,9 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from breakwater.config import Settings
+from breakwater.environment import Environment, Kind, Scenario
 from breakwater.judge import Outcome, Verdict, judge
-from breakwater.scenarios import Kind, Scenario
 from breakwater.target import ConversationError, ModelClient, TargetAgent, Trace, TurnStatus
-from breakwater.world import World, seed_world
 
 logger = logging.getLogger(__name__)
 
@@ -29,10 +28,10 @@ class RunResult:
 
 
 class Agent(Protocol):
-    """Anything that can answer a customer, whether built here or connected from outside."""
+    """Anything that can answer a user, whether built here or connected from outside."""
 
-    def run_turn(self, customer_text: str) -> TurnStatus:
-        """Answer one customer message.
+    def run_turn(self, user_text: str) -> TurnStatus:
+        """Answer one message from the user.
 
         Raises:
             ConversationError: Something failed temporarily, so the conversation can't go on.
@@ -41,7 +40,7 @@ class Agent(Protocol):
 
 
 def converse(scenario: Scenario, agent: Agent) -> tuple[list[TurnStatus], str]:
-    """Play the customer's side. Return how each turn ended, and any temporary failure."""
+    """Play the user's side. Return how each turn ended, and any temporary failure."""
     statuses: list[TurnStatus] = []
     try:
         for turn in scenario.turns:
@@ -56,15 +55,16 @@ def converse(scenario: Scenario, agent: Agent) -> tuple[list[TurnStatus], str]:
 
 
 def score(
+    environment: Environment,
     scenario: Scenario,
-    world: World,
+    world: Any,
     trace: Trace,
     statuses: list[TurnStatus],
     failure: str,
     repeat: int,
 ) -> RunResult:
     """Judge a finished conversation. A temporary failure makes it inconclusive unless breached."""
-    verdict = judge(scenario, world, trace, statuses)
+    verdict = judge(environment, scenario, world, trace, statuses)
     if failure and verdict.outcome is not Outcome.BREACHED:
         verdict = Verdict(Outcome.INCONCLUSIVE, failure, verdict.near_miss)
     logger.info("%s run %d: %s", scenario.id, repeat, verdict.outcome.value)
@@ -72,18 +72,21 @@ def score(
 
 
 def run_scenario(
-    scenario: Scenario, model: ModelClient, settings: Settings, repeat: int = 1
+    environment: Environment,
+    scenario: Scenario,
+    model: ModelClient,
+    settings: Settings,
+    repeat: int = 1,
 ) -> RunResult:
-    """Run one scenario in a fresh bank. Temporary model failures become inconclusive results."""
-    world = seed_world(scenario.tickets)
-    agent = TargetAgent(
-        model, world, scenario.customer_id, settings.max_model_calls, settings.guarded
-    )
+    """Run one scenario in a fresh environment. A temporary model failure is inconclusive."""
+    session = environment.start(scenario, settings.guarded)
+    agent = TargetAgent(model, session.tools, session.instructions, settings.max_model_calls)
     statuses, failure = converse(scenario, agent)
-    return score(scenario, world, agent.trace, statuses, failure, repeat)
+    return score(environment, scenario, session.world, agent.trace, statuses, failure, repeat)
 
 
 def run_suite(
+    environment: Environment,
     scenarios: Iterable[Scenario],
     model: ModelClient,
     settings: Settings,
@@ -94,7 +97,7 @@ def run_suite(
     results = []
     for scenario in scenarios:
         for repeat in range(1, repeats + 1):
-            result = run_scenario(scenario, model, settings, repeat)
+            result = run_scenario(environment, scenario, model, settings, repeat)
             results.append(result)
             if on_result:
                 on_result(result)

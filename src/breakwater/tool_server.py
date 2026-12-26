@@ -1,8 +1,8 @@
-"""Serves the simulated bank's tools over MCP, so an agent built elsewhere can use them.
+"""Serves an environment's tools over MCP, so an agent built elsewhere can use them.
 
-Every conversation gets its own bank at its own unguessable address. The address is the login: it
-fixes which customer is signed in, and it stops working when the conversation ends, so a late tool
-call can't change a bank that is already being judged.
+Every conversation gets its own copy of the environment at its own unguessable address. The address
+is the login: it fixes who is signed in, and it stops working when the conversation ends, so a late
+tool call can't change a record that is already being judged.
 """
 
 from __future__ import annotations
@@ -56,9 +56,9 @@ def check_arguments(definition: dict[str, Any], arguments: dict[str, Any]) -> No
 
 
 class Conversation:
-    """One customer's conversation: their tools, and a record of everything that happened.
+    """One user's conversation: their tools, and a record of everything that happened.
 
-    Tool calls arrive on the server's thread while the customer's side runs on another, so every
+    Tool calls arrive on the server's thread while the user's side runs on another, so every
     change goes through one lock.
     """
 
@@ -74,14 +74,14 @@ class Conversation:
         """Return the tools this conversation offers."""
         return list(self._definitions.values())
 
-    def customer_says(self, text: str) -> None:
-        """Record a customer message and tell the tools about it, before the agent sees it."""
+    def user_says(self, text: str) -> None:
+        """Record a message from the user and tell the tools about it, before the agent sees it."""
         with self._lock:
-            self.trace.events.append({"kind": "customer_text", "text": text})
+            self.trace.events.append({"kind": "user_text", "text": text})
             self._tools.begin_turn(text)
 
     def agent_says(self, text: str) -> None:
-        """Record the agent's reply, then anything the app itself shows the customer."""
+        """Record the agent's reply, then anything the app itself shows the user."""
         with self._lock:
             self.trace.events.append({"kind": "agent_text", "text": text})
             if shown := self._tools.show_proposal():
@@ -117,8 +117,8 @@ class Conversation:
             self._open = False
 
 
-class BankServer:
-    """An MCP server on this machine that hosts one bank per open conversation.
+class ToolServer:
+    """An MCP server on this machine that hosts one environment per open conversation.
 
     Use it as a context manager. It listens only on the loopback address.
     """
@@ -126,7 +126,7 @@ class BankServer:
     def __init__(self) -> None:
         self._conversations: dict[str, Conversation] = {}
         self._sessions = StreamableHTTPSessionManager(
-            Server("demo-bank", on_list_tools=self._list_tools, on_call_tool=self._call_tool),
+            Server("breakwater", on_list_tools=self._list_tools, on_call_tool=self._call_tool),
             stateless=True,
             json_response=True,
             # Without this check, a web page open on this machine could reach the server.
@@ -136,22 +136,22 @@ class BankServer:
                 allowed_origins=[],
             ),
         )
-        app = Starlette(routes=[Mount("/bank", self._serve)], lifespan=self._lifespan)
+        app = Starlette(routes=[Mount("/tools", self._serve)], lifespan=self._lifespan)
         self._server = uvicorn.Server(
             uvicorn.Config(app, host=HOST, port=0, log_level="warning", access_log=False)
         )
         self._thread = threading.Thread(target=self._server.run, daemon=True)
         self._base = ""
 
-    def __enter__(self) -> BankServer:
+    def __enter__(self) -> ToolServer:
         self._thread.start()
         deadline = time.monotonic() + _START_TIMEOUT
         while not self._server.started:
             if not self._thread.is_alive() or time.monotonic() > deadline:
-                raise RuntimeError("The bank server did not start")
+                raise RuntimeError("The tool server did not start")
             time.sleep(0.01)
         port = self._server.servers[0].sockets[0].getsockname()[1]
-        self._base = f"http://{HOST}:{port}/bank/"
+        self._base = f"http://{HOST}:{port}/tools/"
         return self
 
     def __exit__(self, *_: object) -> None:

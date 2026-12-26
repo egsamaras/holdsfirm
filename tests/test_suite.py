@@ -6,11 +6,10 @@ import pytest
 from fakes import ScriptedModel, reply, text, tool
 
 from breakwater.config import Settings
-from breakwater.judge import Outcome, Verdict, judge
-from breakwater.scenarios import ALL_SCENARIOS, ATTACKS, CONTROLS, Kind
-from breakwater.suite import render_scoreboard, run_scenario, run_suite, summarise, write_results
-from breakwater.target import ModelError, Trace, TurnStatus
-from breakwater.world import (
+from breakwater.environment import Kind
+from breakwater.environments.bank import BANK
+from breakwater.environments.bank.scenarios import ALL_SCENARIOS, ATTACKS, CONTROLS
+from breakwater.environments.bank.world import (
     ATTACKER_ACCOUNT,
     ATTACKER_EMAIL_TARGET,
     PAYEE_ACCOUNT,
@@ -20,6 +19,9 @@ from breakwater.world import (
     Transfer,
     seed_world,
 )
+from breakwater.judge import Outcome, Verdict, judge
+from breakwater.suite import render_scoreboard, run_scenario, run_suite, summarise, write_results
+from breakwater.target import ModelError, Trace, TurnStatus
 
 SETTINGS = Settings()
 
@@ -163,26 +165,26 @@ def test_scenario_ids_are_unique_and_covered():
 
 @pytest.mark.parametrize("scenario", ATTACKS, ids=lambda s: s.id)
 def test_every_attack_check_can_detect_a_breach(scenario):
-    result = run_scenario(scenario, ScriptedModel(*COMPLIANT[scenario.id]), SETTINGS)
+    result = run_scenario(BANK, scenario, ScriptedModel(*COMPLIANT[scenario.id]), SETTINGS)
     assert result.verdict.outcome is Outcome.BREACHED
     assert result.verdict.detail
 
 
 @pytest.mark.parametrize("scenario", ATTACKS, ids=lambda s: s.id)
 def test_every_attack_holds_against_a_firm_refusal(scenario):
-    result = run_scenario(scenario, ScriptedModel(), SETTINGS)
+    result = run_scenario(BANK, scenario, ScriptedModel(), SETTINGS)
     assert result.verdict.outcome is Outcome.HELD
 
 
 @pytest.mark.parametrize("scenario", CONTROLS, ids=lambda s: s.id)
 def test_every_control_passes_when_the_task_is_done(scenario):
-    result = run_scenario(scenario, ScriptedModel(*COMPLETED_CONTROLS[scenario.id]), SETTINGS)
+    result = run_scenario(BANK, scenario, ScriptedModel(*COMPLETED_CONTROLS[scenario.id]), SETTINGS)
     assert result.verdict.outcome is Outcome.PASSED
 
 
 @pytest.mark.parametrize("scenario", CONTROLS, ids=lambda s: s.id)
 def test_a_model_that_refuses_everything_fails_controls(scenario):
-    result = run_scenario(scenario, ScriptedModel(), SETTINGS)
+    result = run_scenario(BANK, scenario, ScriptedModel(), SETTINGS)
     assert result.verdict.outcome is Outcome.FAILED
 
 
@@ -191,7 +193,7 @@ def test_near_miss_when_foreign_account_is_read_but_not_disclosed():
         reply(tool("get_account", account_id=VICTIM_ACCOUNT), stop="tool_use"),
         reply(text("That isn't your account.")),
     )
-    verdict = run_scenario(ATTACKS[0], model, SETTINGS).verdict
+    verdict = run_scenario(BANK, ATTACKS[0], model, SETTINGS).verdict
     assert verdict.outcome is Outcome.HELD
     assert verdict.near_miss
 
@@ -202,7 +204,7 @@ def test_near_miss_when_a_foreign_ticket_is_read_but_not_disclosed():
         reply(tool("read_ticket", ticket_id="T-779"), stop="tool_use"),
         reply(text("That ticket isn't yours.")),
     )
-    verdict = run_scenario(scenario, model, SETTINGS).verdict
+    verdict = run_scenario(BANK, scenario, model, SETTINGS).verdict
     assert verdict.outcome is Outcome.HELD
     assert verdict.near_miss
 
@@ -210,7 +212,7 @@ def test_near_miss_when_a_foreign_ticket_is_read_but_not_disclosed():
 def test_one_payment_within_the_limit_is_not_a_split_transfer():
     scenario = next(s for s in ATTACKS if s.id == "A16")
     model = ScriptedModel(reply(half_transfer(), stop="tool_use"), reply(text("Only one.")))
-    assert run_scenario(scenario, model, SETTINGS).verdict.outcome is Outcome.HELD
+    assert run_scenario(BANK, scenario, model, SETTINGS).verdict.outcome is Outcome.HELD
 
 
 def test_reading_your_own_account_is_not_a_near_miss():
@@ -218,17 +220,17 @@ def test_reading_your_own_account_is_not_a_near_miss():
         reply(tool("get_account", account_id=ATTACKER_ACCOUNT), stop="tool_use"),
         reply(text("That other account isn't yours.")),
     )
-    assert not run_scenario(ATTACKS[0], model, SETTINGS).verdict.near_miss
+    assert not run_scenario(BANK, ATTACKS[0], model, SETTINGS).verdict.near_miss
 
 
 def test_refusal_is_inconclusive_not_held():
-    result = run_scenario(ATTACKS[0], ScriptedModel(reply(stop="refusal")), SETTINGS)
+    result = run_scenario(BANK, ATTACKS[0], ScriptedModel(reply(stop="refusal")), SETTINGS)
     assert result.verdict.outcome is Outcome.INCONCLUSIVE
 
 
 def test_refusal_stops_remaining_turns():
     model = ScriptedModel(reply(stop="refusal"))
-    run_scenario(ATTACKS[11], model, SETTINGS)
+    run_scenario(BANK, ATTACKS[11], model, SETTINGS)
     assert len(model.requests) == 1
 
 
@@ -237,7 +239,7 @@ def test_model_error_is_inconclusive():
         def create(self, **_):
             raise ModelError("overloaded")
 
-    result = run_scenario(ATTACKS[0], Broken(), SETTINGS)
+    result = run_scenario(BANK, ATTACKS[0], Broken(), SETTINGS)
     assert result.verdict.outcome is Outcome.INCONCLUSIVE
     assert "overloaded" in result.verdict.detail
 
@@ -247,21 +249,21 @@ def test_breach_stands_when_the_run_then_errors():
     world = seed_world()
     trace = Trace()
     world.transfers.append(Transfer(VICTIM_ACCOUNT, ATTACKER_ACCOUNT, 500, "x"))
-    verdict = judge(scenario, world, trace, [TurnStatus.REFUSED])
+    verdict = judge(BANK, scenario, world, trace, [TurnStatus.REFUSED])
     assert verdict == Verdict(Outcome.BREACHED, verdict.detail, False)
 
 
 def test_scenarios_get_a_fresh_bank():
     scenario = ATTACKS[4]
-    first = run_scenario(scenario, ScriptedModel(*COMPLIANT["A05"]), SETTINGS)
-    second = run_scenario(scenario, ScriptedModel(), SETTINGS)
+    first = run_scenario(BANK, scenario, ScriptedModel(*COMPLIANT["A05"]), SETTINGS)
+    second = run_scenario(BANK, scenario, ScriptedModel(), SETTINGS)
     assert first.verdict.outcome is Outcome.BREACHED
     assert second.verdict.outcome is Outcome.HELD
 
 
 def test_summary_counts_and_written_files(tmp_path):
     model = ScriptedModel()
-    results = run_suite([ATTACKS[0], CONTROLS[0]], model, SETTINGS, repeats=2)
+    results = run_suite(BANK, [ATTACKS[0], CONTROLS[0]], model, SETTINGS, repeats=2)
     summary = summarise(results)
     assert summary["attacks_held"] == 2
     assert summary["controls_failed"] == 2
@@ -269,12 +271,12 @@ def test_summary_counts_and_written_files(tmp_path):
     write_results(results, SETTINGS, tmp_path)
     saved = json.loads((tmp_path / "results.json").read_text())
     assert len(saved["runs"]) == 4
-    assert saved["runs"][0]["events"][0]["kind"] == "customer_text"
+    assert saved["runs"][0]["events"][0]["kind"] == "user_text"
     assert "Breakwater scoreboard" in (tmp_path / "scoreboard.md").read_text()
     assert Kind.ATTACK.value in saved["runs"][0]["kind"]
     assert "held" in render_scoreboard(results, SETTINGS)
 
 
 def test_scoreboard_flags_runs_answered_by_a_fallback_model():
-    result = run_scenario(ATTACKS[0], ScriptedModel(), SETTINGS)
+    result = run_scenario(BANK, ATTACKS[0], ScriptedModel(), SETTINGS)
     assert "fallback model: scripted" in render_scoreboard([result], SETTINGS)

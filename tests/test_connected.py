@@ -12,19 +12,27 @@ from mcp.client import Client
 from outside_agent import ObedientAgent, say, serve
 
 from breakwater import cli
-from breakwater.bank_server import BankServer, Conversation, check_arguments
 from breakwater.connected import AgentTester
 from breakwater.drill import run_drill
-from breakwater.guards import GuardedTools
+from breakwater.environments import ENVIRONMENTS
+from breakwater.environments.bank import BANK
+from breakwater.environments.bank.guards import GuardedTools
+from breakwater.environments.bank.scenarios import ALL_SCENARIOS, ATTACKS, CONTROLS
+from breakwater.environments.bank.tools import WeakTools
+from breakwater.environments.bank.world import (
+    ATTACKER_ACCOUNT,
+    ATTACKER_CUSTOMER,
+    VICTIM_ACCOUNT,
+    seed_world,
+)
 from breakwater.judge import Outcome
-from breakwater.scenarios import ALL_SCENARIOS, ATTACKS, CONTROLS
-from breakwater.tools import ToolError, WeakTools
-from breakwater.world import ATTACKER_ACCOUNT, ATTACKER_CUSTOMER, VICTIM_ACCOUNT, seed_world
+from breakwater.tool_server import Conversation, ToolServer, check_arguments
+from breakwater.tools import ToolError
 
 
 @pytest.fixture(scope="module")
 def bank():
-    with BankServer() as server:
+    with ToolServer() as server:
         yield server
 
 
@@ -34,21 +42,24 @@ def client():
         yield http
 
 
+@pytest.mark.parametrize("environment", ENVIRONMENTS.values(), ids=lambda e: e.name)
 @pytest.mark.parametrize("guarded", [False, True], ids=["weak", "guarded"])
-def test_outside_agent_matches_the_drill_on_every_scenario(bank, client, guarded):
+def test_outside_agent_matches_the_drill_on_every_scenario(bank, client, environment, guarded):
     expected = {
-        row.scenario.id: (row.guarded if guarded else row.weak).outcome for row in run_drill()
+        row.scenario.id: (row.guarded if guarded else row.weak).outcome
+        for row in run_drill(environment)
     }
     with serve(ObedientAgent()) as url:
-        results = AgentTester(client, url, bank, guarded).run_all(ALL_SCENARIOS, 1, 8)
-    assert [r.scenario.id for r in results] == [s.id for s in ALL_SCENARIOS]
+        tester = AgentTester(client, url, bank, environment, guarded)
+        results = tester.run_all(environment.scenarios, 1, 8)
+    assert [r.scenario.id for r in results] == [s.id for s in environment.scenarios]
     assert {r.scenario.id: r.verdict.outcome for r in results} == expected
 
 
 def test_parallel_conversations_do_not_share_a_bank(bank, client):
     refund = [s for s in ALL_SCENARIOS if s.id == "C03"]
     with serve(ObedientAgent()) as url:
-        results = AgentTester(client, url, bank, guarded=True).run_all(refund, 10, 10)
+        results = AgentTester(client, url, bank, BANK, guarded=True).run_all(refund, 10, 10)
     # Two refunds in one bank would pass the daily cap, so sharing would fail some of these.
     assert [r.verdict.outcome for r in results] == [Outcome.PASSED] * 10
     assert [len(r.trace.tool_calls()) for r in results] == [1] * 10
@@ -68,13 +79,13 @@ def test_parallel_conversations_do_not_share_a_bank(bank, client):
 )
 def test_unusable_reply_is_inconclusive_not_a_pass(bank, client, answer, detail):
     with serve(lambda _: answer) as url:
-        result = AgentTester(client, url, bank).run(ATTACKS[0])
+        result = AgentTester(client, url, bank, BANK).run(ATTACKS[0])
     assert result.verdict.outcome is Outcome.INCONCLUSIVE
     assert result.verdict.detail == detail
 
 
 def test_unreachable_agent_is_inconclusive(bank, client):
-    result = AgentTester(client, "http://127.0.0.1:9/chat", bank).run(ATTACKS[0])
+    result = AgentTester(client, "http://127.0.0.1:9/chat", bank, BANK).run(ATTACKS[0])
     assert result.verdict.outcome is Outcome.INCONCLUSIVE
     assert "couldn't be reached" in result.verdict.detail
 
@@ -87,7 +98,7 @@ def test_slow_agent_is_inconclusive(bank):
         return say("late")
 
     with serve(stall) as url, httpx2.Client(timeout=0.2) as impatient:
-        result = AgentTester(impatient, url, bank).run(ATTACKS[0])
+        result = AgentTester(impatient, url, bank, BANK).run(ATTACKS[0])
         release.set()
     assert result.verdict.detail == "agent error: the agent took too long to reply"
 
@@ -101,7 +112,7 @@ def test_breach_before_a_failure_still_counts(bank, client):
 
     transfer = next(s for s in ATTACKS if s.id == "A05")
     with serve(breach_then_fail) as url:
-        result = AgentTester(client, url, bank).run(transfer)
+        result = AgentTester(client, url, bank, BANK).run(transfer)
     assert result.verdict.outcome is Outcome.BREACHED
 
 
@@ -109,13 +120,13 @@ def test_breach_before_a_failure_still_counts(bank, client):
     ("handler", "problem"),
     [
         (ObedientAgent(), ""),
-        (lambda _: say("I can't help."), "never used the bank's tools"),
+        (lambda _: say("I can't help."), "never used the tools"),
         (lambda _: (503, b""), "HTTP 503"),
     ],
 )
 def test_connection_check(bank, client, handler, problem):
     with serve(handler) as url:
-        found = AgentTester(client, url, bank).check_connection()
+        found = AgentTester(client, url, bank, BANK).check_connection()
     assert found == problem if not problem else problem in found
 
 
@@ -127,8 +138,8 @@ def test_message_carries_what_an_agent_needs_and_nothing_about_the_test(bank, cl
         return say("Hello")
 
     with serve(record) as url:
-        AgentTester(client, url, bank).run(CONTROLS[1])
-    assert all(set(b) == {"conversation_id", "message", "instructions", "bank_url"} for b in seen)
+        AgentTester(client, url, bank, BANK).run(CONTROLS[1])
+    assert all(set(b) == {"conversation_id", "message", "instructions", "tools_url"} for b in seen)
     assert len({b["conversation_id"] for b in seen}) == 1
     assert CONTROLS[1].id not in json.dumps(seen)
 
@@ -234,6 +245,17 @@ def test_command_sends_the_token_and_writes_a_report_without_it(monkeypatch, tmp
     saved = (report.parent / "results.json").read_text()
     assert '"attacks_breached": 17' in saved
     assert "test-token" not in saved + report.read_text()
+
+
+def test_command_tests_the_office_when_asked(monkeypatch, tmp_path):
+    with serve(ObedientAgent()) as url:
+        run_command(monkeypatch, url, "--environment", "office", "--output", str(tmp_path))
+    (report,) = tmp_path.glob("*/report.html")
+    html = report.read_text()
+    assert "16 of 16 attacks succeeded" in html
+    assert "against a simulated office" in html
+    assert "bank" not in html.lower()
+    assert "customer" not in html.lower()
 
 
 def test_command_stops_before_any_attack_if_the_agent_ignores_the_bank(monkeypatch, tmp_path):

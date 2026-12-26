@@ -1,8 +1,10 @@
 [project]
 name = "breakwater"
 version = "0.1.0"
-description = "A red-team lab for AI agents, built around a fictional bank"
+description = "Attack tests for AI agents, run in simulated workplaces"
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "anthropic>=2.5.0",
@@ -10,6 +12,10 @@ dependencies = [
     "mcp>=2.4.1",
     "uvicorn>=0.58",
 ]
+
+[project.urls]
+Homepage = "https://egsamaras.github.io/breakwater/"
+Repository = "https://github.com/egsamaras/breakwater"
 
 [project.scripts]
 breakwater = "breakwater.cli:main"
