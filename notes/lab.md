@@ -157,9 +157,9 @@ If this folder is synced by iCloud, keep the virtual environment outside it. iCl
 as hidden, and Python then skips the `.pth` file that makes the package importable:
 
 ```bash
-mkdir -p ~/.local/share/breakwater
-uv venv ~/.local/share/breakwater/venv
-ln -s ~/.local/share/breakwater/venv .venv
+mkdir -p ~/.local/share/holdsfirm
+uv venv ~/.local/share/holdsfirm/venv
+ln -s ~/.local/share/holdsfirm/venv .venv
 uv sync
 ```
 

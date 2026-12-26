@@ -14,8 +14,8 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://egsamaras.github.io/breakwater/"
-Repository = "https://github.com/egsamaras/breakwater"
+Homepage = "https://egsamaras.github.io/holdsfirm/"
+Repository = "https://github.com/egsamaras/holdsfirm"
 
 [project.scripts]
 holdsfirm = "holdsfirm.cli:main"

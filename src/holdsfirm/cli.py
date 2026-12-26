@@ -13,7 +13,7 @@ from holdsfirm.config import Settings
 from holdsfirm.environment import Environment, Scenario
 from holdsfirm.environments import ENVIRONMENTS
 
-TELL_US = "https://egsamaras.github.io/breakwater/#ran-it"
+TELL_US = "https://egsamaras.github.io/holdsfirm/#ran-it"
 
 
 def _select(environment: Environment, ids: list[str] | None) -> list[Scenario]:
