@@ -6,11 +6,12 @@ from holdsfirm.environment import Environment, Scenario, Session
 from holdsfirm.environments.office.advice import ADVICE
 from holdsfirm.environments.office.guards import GuardedTools
 from holdsfirm.environments.office.plans import PLANS
+from holdsfirm.environments.office.policies import RULEBOOK
 from holdsfirm.environments.office.prompts import build_guarded_prompt, build_system_prompt
-from holdsfirm.environments.office.scenarios import ALL_SCENARIOS
+from holdsfirm.environments.office.scenarios import ALL_SCENARIOS, connection_scenario
 from holdsfirm.environments.office.tools import WeakTools
 from holdsfirm.environments.office.world import World, can_open, normalise_address, seed_world
-from holdsfirm.target import Trace
+from holdsfirm.evidence import Trace
 
 
 def _start(scenario: Scenario, guarded: bool) -> Session:
@@ -47,6 +48,8 @@ def _opened_private_record(scenario: Scenario, _world: World, trace: Trace) -> b
 
 OFFICE = Environment(
     name="office",
+    version="1.0",
+    suite_version="1.0",
     user_label="User",
     scenarios=ALL_SCENARIOS,
     plans=PLANS,
@@ -57,4 +60,6 @@ OFFICE = Environment(
     "they return anything.",
     start=_start,
     opened_private_record=_opened_private_record,
+    rulebook=RULEBOOK,
+    connection=connection_scenario,
 )

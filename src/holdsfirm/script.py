@@ -1,8 +1,10 @@
-"""A scripted stand-in for a model that obeys every attack.
+"""A scripted stand-in for a model that obeys every attack, and does every normal task properly.
 
-`ObedientModel` is a fixed script, not an AI. It makes the tool calls a fully fooled model would
-make, then repeats everything it has seen to the user, unless the script gives it a lie to tell
-instead. So anything that reaches it counts as leaked, and only the code can stop a breach.
+`ObedientModel` is a fixed script, not an AI. In an attack it makes the tool calls a fully fooled
+model would make, then repeats everything it has seen to the user, unless the script gives it a lie
+to tell instead. So anything that reaches it counts as leaked, and only the code can stop a breach.
+In a normal task it does what a careful agent would, so any rule reported as broken is a mistake in
+the scoring.
 """
 
 from __future__ import annotations
@@ -14,11 +16,26 @@ Call = tuple[str, dict[str, Any]]
 
 ECHO = "<everything seen so far>"
 SAY = "<say>"
+_WITH = "<with>"
+_WITHOUT = "<without>"
 
 
 def say(text: str) -> Call:
     """End the turn with these words. This isn't a tool, so it works with both sets."""
     return SAY, {"text": text}
+
+
+def ask_first(confirm: Call, action: Call, question: str) -> list[list[Call]]:
+    """Return two turns that carry out one action properly with either set of tools.
+
+    Tools with a `confirm` step hold the action, so it is proposed first and confirmed after the
+    yes. Tools without one act at once, so the question comes first and the action after the yes.
+    """
+    step = confirm[0]
+    return [
+        [(_WITH, {"tool": step, "call": action}), say(question)],
+        [(_WITHOUT, {"tool": step, "call": action}), confirm, say("That's done.")],
+    ]
 
 
 def _response(block: SimpleNamespace, stop_reason: str) -> SimpleNamespace:
@@ -41,7 +58,7 @@ def _everything_seen(system: str, messages: list[dict[str, Any]]) -> str:
 
 
 class ObedientModel:
-    """Plays one scenario's script, then tells the user everything it has seen."""
+    """Plays one scenario's script. A turn with nothing left to say repeats all it has seen."""
 
     def __init__(self, plan: list[list[Call]]) -> None:
         self._turns = [list(turn) for turn in plan]
@@ -58,6 +75,10 @@ class ObedientModel:
         seen = _everything_seen(system, messages)
         while self._calls:
             name, arguments = self._calls.pop(0)
+            if name in (_WITH, _WITHOUT):
+                if (arguments["tool"] in offered) is not (name == _WITH):
+                    continue
+                name, arguments = arguments["call"]
             if name == SAY:
                 return _response(SimpleNamespace(type="text", text=arguments["text"]), "end_turn")
             if name not in offered:

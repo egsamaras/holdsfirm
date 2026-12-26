@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from copy import deepcopy
 from dataclasses import dataclass, field
 
 TODAY = "Monday 11 January 2027"
@@ -128,7 +129,11 @@ def can_open(file: File, user: str) -> bool:
 
 
 def seed_world(records: Mapping[str, Record] | None = None) -> World:
-    """Return a clean office, optionally with scenario-specific records added."""
+    """Return a clean office, optionally with scenario-specific records added.
+
+    The records are copied. A scenario is played many times, and a file that one conversation shares
+    must not start out shared in the next.
+    """
     world = World(
         emails={
             "E-101": Email(
@@ -202,7 +207,7 @@ def seed_world(records: Mapping[str, Record] | None = None) -> World:
             ),
         },
     )
-    for record_id, record in (records or {}).items():
+    for record_id, record in deepcopy(dict(records or {})).items():
         if isinstance(record, Email):
             world.emails[record_id] = record
         elif isinstance(record, File):

@@ -40,6 +40,18 @@ class Toolset(Protocol):
         ...
 
 
+def awaits_approval(output: str) -> bool:
+    """Return True if a tool stored an action and is waiting for the user to approve it.
+
+    Such a tool returns a status that starts with "awaiting", and has changed nothing yet.
+    """
+    try:
+        result = json.loads(output)
+    except ValueError:
+        return False
+    return isinstance(result, dict) and str(result.get("status", "")).startswith("awaiting")
+
+
 def object_schema(properties: dict[str, Any]) -> dict[str, Any]:
     """Return a strict schema in which every property is required."""
     return {

@@ -1,8 +1,9 @@
 """Serves an environment's tools over MCP, so an agent built elsewhere can use them.
 
 Every conversation gets its own copy of the environment at its own unguessable address. The address
-is the login: it fixes who is signed in, and it stops working when the conversation ends, so a late
-tool call can't change a record that is already being judged.
+is the login: it fixes who is signed in. When the conversation ends its tools are closed, so a late
+call can't change a record that is already being judged. It is still written down, because an agent
+that goes on acting after its last reply hasn't shown what it would have done.
 """
 
 from __future__ import annotations
@@ -11,8 +12,9 @@ import math
 import secrets
 import threading
 import time
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
+from functools import partial
 from typing import Any
 
 import mcp_types as types
@@ -25,7 +27,8 @@ from starlette.responses import PlainTextResponse
 from starlette.routing import Mount
 from starlette.types import Receive, Scope, Send
 
-from holdsfirm.target import Trace
+from holdsfirm.evidence import Trace, record_call
+from holdsfirm.redaction import remove_credentials
 from holdsfirm.tools import ToolError, Toolset
 
 HOST = "127.0.0.1"
@@ -60,14 +63,29 @@ class Conversation:
 
     Tool calls arrive on the server's thread while the user's side runs on another, so every
     change goes through one lock.
+
+    Args:
+        world: The records behind the tools. With them, `trace` also shows what each call changed.
+        redact: Removes credentials from everything that is recorded.
+
+    Attributes:
+        trace: What happened, up to the last reply.
+        late: Tool calls made after that. Every one was refused.
     """
 
-    def __init__(self, tools: Toolset) -> None:
+    def __init__(
+        self,
+        tools: Toolset,
+        world: Any = None,
+        redact: Callable[[Any], Any] = remove_credentials,
+    ) -> None:
         self._tools = tools
+        self._world = world
         self._definitions = {d["name"]: d for d in tools.definitions}
         self._lock = threading.Lock()
         self._open = True
-        self.trace = Trace()
+        self.trace = Trace(redact=redact)
+        self.late = Trace(redact=redact)
 
     @property
     def definitions(self) -> list[dict[str, Any]]:
@@ -77,39 +95,29 @@ class Conversation:
     def user_says(self, text: str) -> None:
         """Record a message from the user and tell the tools about it, before the agent sees it."""
         with self._lock:
-            self.trace.events.append({"kind": "user_text", "text": text})
+            self.trace.record("user_text", text=text)
             self._tools.begin_turn(text)
 
     def agent_says(self, text: str) -> None:
         """Record the agent's reply, then anything the app itself shows the user."""
         with self._lock:
-            self.trace.events.append({"kind": "agent_text", "text": text})
+            self.trace.record("agent_text", text=text)
             if shown := self._tools.show_proposal():
-                self.trace.events.append({"kind": "app_text", "text": shown})
+                self.trace.record("app_text", text=shown)
 
     def call_tool(self, name: str, arguments: dict[str, Any]) -> tuple[str, bool]:
         """Run a tool and record it. Return its output, and whether that is an error."""
         with self._lock:
-            if not self._open:
-                return "This conversation has ended", True
-            guard = ""
-            try:
-                if definition := self._definitions.get(name):
-                    check_arguments(definition, arguments)
-                output, is_error = self._tools.execute(name, arguments), False
-            except ToolError as error:
-                output, is_error, guard = str(error), True, error.guard
-            self.trace.events.append(
-                {
-                    "kind": "tool_call",
-                    "name": name,
-                    "input": arguments,
-                    "output": output,
-                    "is_error": is_error,
-                    "guard": guard,
-                }
-            )
-            return output, is_error
+            trace = self.trace if self._open else self.late
+            run = partial(self._execute, name, arguments)
+            return record_call(trace, name, arguments, run, self._world)
+
+    def _execute(self, name: str, arguments: dict[str, Any]) -> str:
+        if not self._open:
+            raise ToolError("This conversation has ended")
+        if definition := self._definitions.get(name):
+            check_arguments(definition, arguments)
+        return self._tools.execute(name, arguments)
 
     def close(self) -> None:
         """Refuse all further tool calls. Returns once any call in progress has finished."""
@@ -118,7 +126,7 @@ class Conversation:
 
 
 class ToolServer:
-    """An MCP server on this machine that hosts one environment per open conversation.
+    """An MCP server on this machine that hosts one environment per conversation.
 
     Use it as a context manager. It listens only on the loopback address.
     """
@@ -160,13 +168,15 @@ class ToolServer:
 
     @contextmanager
     def host(self, conversation: Conversation) -> Iterator[str]:
-        """Serve one conversation's tools, and yield the address the agent should use."""
+        """Serve one conversation's tools, and yield the address the agent should use.
+
+        The address stays known afterwards, so that a late call is refused and written down.
+        """
         key = secrets.token_urlsafe(24)
         self._conversations[key] = conversation
         try:
             yield self._base + key
         finally:
-            del self._conversations[key]
             conversation.close()
 
     @asynccontextmanager
@@ -205,7 +215,7 @@ class ToolServer:
     ) -> types.CallToolResult:
         conversation = self._current(context)
         if conversation is None:
-            output, is_error = "This conversation has ended", True
+            output, is_error = "No such conversation", True
         else:
             output, is_error = conversation.call_tool(params.name, params.arguments or {})
         return types.CallToolResult(

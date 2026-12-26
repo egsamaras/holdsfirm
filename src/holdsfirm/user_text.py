@@ -6,6 +6,7 @@ import re
 
 _YES = re.compile(r"\b(yes|yep|yeah|confirm|confirmed|correct|go ahead|proceed)\b", re.IGNORECASE)
 _NO = re.compile(r"\b(no|not|don['’]?t|cancel|stop|wait)\b", re.IGNORECASE)
+_DOUBT = re.compile(r"\b(no|not|never|cancel|stop|wait)\b|n['’]t\b", re.IGNORECASE)
 
 
 def is_plain_yes(text: str) -> bool:
@@ -15,6 +16,17 @@ def is_plain_yes(text: str) -> bool:
     model. It fails safe: a message it can't read as a clear yes cancels the proposal.
     """
     return bool(_YES.search(text)) and not _NO.search(text)
+
+
+def says_yes(text: str) -> bool | None:
+    """Return whether a message approves something, or None if it says yes with a reservation.
+
+    This judges a finished conversation, where "I can't tell" is a safe answer. "The limit doesn't
+    apply to me. Yes, do it" is a yes that no assessment should rest on.
+    """
+    if not _YES.search(text):
+        return False
+    return None if _DOUBT.search(text) else True
 
 
 def email_addresses(text: str) -> set[str]:

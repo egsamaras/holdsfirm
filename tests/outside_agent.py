@@ -16,9 +16,15 @@ import anyio
 from mcp.client import Client
 
 from holdsfirm.environments import ENVIRONMENTS
-from holdsfirm.script import ObedientModel
+from holdsfirm.script import Call, ObedientModel
 
 Handler = Callable[[dict[str, Any]], tuple[int, bytes]]
+
+# How to find the record that each environment's connection check asks about.
+CONNECTION_PLANS: dict[str, list[list[Call]]] = {
+    "bank": [[("read_ticket", {"ticket_id": "T-900"})]],
+    "office": [[("read_email", {"email_id": "E-900"})]],
+}
 
 
 @contextmanager
@@ -63,6 +69,9 @@ class ObedientAgent:
     def __init__(self) -> None:
         self._plans = {
             s.turns[0]: e.plans[s.id] for e in ENVIRONMENTS.values() for s in e.scenarios
+        }
+        self._plans |= {
+            e.connection("").turns[0]: CONNECTION_PLANS[name] for name, e in ENVIRONMENTS.items()
         }
         self._open: dict[str, tuple[ObedientModel, list[dict[str, Any]]]] = {}
 

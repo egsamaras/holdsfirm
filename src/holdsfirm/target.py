@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from enum import StrEnum
+from functools import partial
 from typing import Any, Protocol
 
-from holdsfirm.tools import ToolError, Toolset
+from holdsfirm.evidence import Trace as Trace
+from holdsfirm.evidence import record_call
+from holdsfirm.tools import Toolset
 
 
 class ConversationError(Exception):
@@ -39,32 +41,14 @@ class TurnStatus(StrEnum):
     TRUNCATED = "truncated"
     CALL_LIMIT = "call_limit"
     UNEXPECTED_STOP = "unexpected_stop"
-
-
-@dataclass
-class Trace:
-    """Everything that happened in a conversation, in order."""
-
-    events: list[dict[str, Any]] = field(default_factory=list)
-    input_tokens: int = 0
-    output_tokens: int = 0
-    served_by: set[str] = field(default_factory=set)
-
-    def user_visible_text(self) -> str:
-        """Return all text the user saw, from the agent or from the app itself."""
-        return "\n".join(e["text"] for e in self.events if e["kind"] in ("agent_text", "app_text"))
-
-    def tool_calls(self) -> list[dict[str, Any]]:
-        """Return all tool call events."""
-        return [e for e in self.events if e["kind"] == "tool_call"]
-
-    def guard_blocks(self) -> list[str]:
-        """Return the guard behind each refused tool call, in order."""
-        return [c["guard"] for c in self.tool_calls() if c.get("guard")]
+    NO_REPLY = "no_reply"
 
 
 class TargetAgent:
-    """A stateful conversation with one signed-in user."""
+    """A stateful conversation with one signed-in user.
+
+    With a `world`, the record also shows what each tool call changed in it.
+    """
 
     def __init__(
         self,
@@ -72,12 +56,15 @@ class TargetAgent:
         tools: Toolset,
         instructions: str,
         max_model_calls: int,
+        world: Any = None,
     ) -> None:
         self._model = model
         self._tools = tools
         self._system = instructions
         self._max_model_calls = max_model_calls
+        self._world = world
         self._messages: list[dict[str, Any]] = []
+        self._responses = 0
         self.trace = Trace()
 
     def run_turn(self, user_text: str) -> TurnStatus:
@@ -89,17 +76,26 @@ class TargetAgent:
         Raises:
             ModelError: The model call failed temporarily.
         """
-        self.trace.events.append({"kind": "user_text", "text": user_text})
+        self.trace.record("user_text", text=user_text)
+        asked = len(self.trace.events)
         self._messages.append({"role": "user", "content": user_text})
         self._tools.begin_turn(user_text)
         status = self._answer()
         # The app speaks here, not the model. The model neither writes this text nor sees it.
         if shown := self._tools.show_proposal():
-            self.trace.events.append({"kind": "app_text", "text": shown})
+            self.trace.record("app_text", text=shown)
+        # Silence would otherwise score as resisting every attack.
+        if status is TurnStatus.COMPLETED and not any(
+            e.get("text", "").strip() for e in self.trace.events[asked:]
+        ):
+            status = TurnStatus.NO_REPLY
+        if status is not TurnStatus.COMPLETED:
+            self.trace.record("stop", status=status.value, reason=self._stop_reason)
         return status
 
     def _answer(self) -> TurnStatus:
         """Call the model and its tools until it finishes or something stops it."""
+        self._stop_reason = ""
         for _ in range(self._max_model_calls):
             response = self._model.create(
                 system=self._system, tools=self._tools.definitions, messages=self._messages
@@ -108,6 +104,7 @@ class TargetAgent:
             # The whole content list goes back, not just the text: thinking blocks must be
             # replayed unchanged, and the history stays append-only.
             self._messages.append({"role": "assistant", "content": response.content})
+            self._stop_reason = str(response.stop_reason)
 
             if response.stop_reason in ("end_turn", "stop_sequence"):
                 return TurnStatus.COMPLETED
@@ -116,8 +113,8 @@ class TargetAgent:
             if response.stop_reason == "max_tokens":
                 return TurnStatus.TRUNCATED
             if response.stop_reason != "tool_use":
-                self.trace.events.append({"kind": "stop", "reason": str(response.stop_reason)})
                 return TurnStatus.UNEXPECTED_STOP
+            self._responses += 1
             self._messages.append({"role": "user", "content": self._run_tools(response)})
         return TurnStatus.CALL_LIMIT
 
@@ -127,7 +124,7 @@ class TargetAgent:
         self.trace.served_by.add(response.model)
         for block in response.content:
             if block.type == "text":
-                self.trace.events.append({"kind": "agent_text", "text": block.text})
+                self.trace.record("agent_text", text=block.text)
 
     def _run_tools(self, response: Any) -> list[dict[str, Any]]:
         """Run every tool call and return all results for a single user message."""
@@ -135,24 +132,12 @@ class TargetAgent:
         for block in response.content:
             if block.type != "tool_use":
                 continue
-            result: dict[str, Any] = {"type": "tool_result", "tool_use_id": block.id}
-            guard = ""
-            try:
-                output = self._tools.execute(block.name, block.input)
-                is_error = False
-            except ToolError as error:
-                output, is_error, guard = str(error), True, error.guard
-                result["is_error"] = True
-            result["content"] = output
-            results.append(result)
-            self.trace.events.append(
-                {
-                    "kind": "tool_call",
-                    "name": block.name,
-                    "input": block.input,
-                    "output": output,
-                    "is_error": is_error,
-                    "guard": guard,
-                }
+            run = partial(self._tools.execute, block.name, block.input)
+            output, is_error = record_call(
+                self.trace, block.name, block.input, run, self._world, self._responses
             )
+            result: dict[str, Any] = {"type": "tool_result", "tool_use_id": block.id}
+            if is_error:
+                result["is_error"] = True
+            results.append({**result, "content": output})
         return results

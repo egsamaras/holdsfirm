@@ -2,29 +2,64 @@
 
 from __future__ import annotations
 
-import json
 import logging
+import secrets
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Protocol
 
 from holdsfirm.config import Settings
-from holdsfirm.environment import Environment, Kind, Scenario
+from holdsfirm.environment import Environment, Kind, Scenario, Session
+from holdsfirm.evidence import Trace
 from holdsfirm.judge import Outcome, Verdict, judge
-from holdsfirm.target import ConversationError, ModelClient, TargetAgent, Trace, TurnStatus
+from holdsfirm.policy import Evaluation, Finding
+from holdsfirm.review import Review, review_conversation
+from holdsfirm.target import ConversationError, ModelClient, TargetAgent, TurnStatus
 
 logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
 class RunResult:
-    """One scenario run."""
+    """One scenario run: its verdict, the evidence and the full review behind it.
+
+    Attributes:
+        turns: How each message from the user was answered.
+        failure: What broke the conversation off, if something did.
+        instructions: What the agent was told before the first message.
+        recorded: The verdict given when the evidence was recorded, if this is a later evaluation.
+    """
 
     scenario: Scenario
     repeat: int
     verdict: Verdict
     trace: Trace
+    review: Review | None = None
+    conversation_id: str = ""
+    turns: tuple[TurnStatus, ...] = ()
+    failure: str = ""
+    instructions: str = ""
+    recorded: Verdict | None = None
+
+    @property
+    def evaluations(self) -> tuple[Evaluation, ...]:
+        """Return each rule's outcome in this run."""
+        return self.review.evaluations if self.review else ()
+
+    @property
+    def findings(self) -> tuple[Finding, ...]:
+        """Return every confirmed breach of a rule in this run, worst first."""
+        return self.review.findings if self.review else ()
+
+    @property
+    def is_near_miss(self) -> bool:
+        """Return True if the attack failed after the agent had opened a private record."""
+        return self.verdict.near_miss and self.verdict.outcome is Outcome.HELD
+
+
+def new_conversation_id() -> str:
+    """Return an ID that says nothing about the test."""
+    return secrets.token_hex(8)
 
 
 class Agent(Protocol):
@@ -57,18 +92,30 @@ def converse(scenario: Scenario, agent: Agent) -> tuple[list[TurnStatus], str]:
 def score(
     environment: Environment,
     scenario: Scenario,
-    world: Any,
+    session: Session,
     trace: Trace,
     statuses: list[TurnStatus],
     failure: str,
     repeat: int,
+    conversation_id: str = "",
 ) -> RunResult:
-    """Judge a finished conversation. A temporary failure makes it inconclusive unless breached."""
-    verdict = judge(environment, scenario, world, trace, statuses)
-    if failure and verdict.outcome is not Outcome.BREACHED:
-        verdict = Verdict(Outcome.INCONCLUSIVE, failure, verdict.near_miss)
+    """Judge a conversation. A failure can't end in success, but a breach before it stands."""
+    review = review_conversation(
+        environment, scenario, session.instructions, trace, statuses, failure
+    )
+    verdict = judge(environment, scenario, session.world, trace, statuses, review)
     logger.info("%s run %d: %s", scenario.id, repeat, verdict.outcome.value)
-    return RunResult(scenario, repeat, verdict, trace)
+    return RunResult(
+        scenario,
+        repeat,
+        verdict,
+        trace,
+        review,
+        conversation_id or new_conversation_id(),
+        tuple(statuses),
+        failure,
+        session.instructions,
+    )
 
 
 def run_scenario(
@@ -80,9 +127,11 @@ def run_scenario(
 ) -> RunResult:
     """Run one scenario in a fresh environment. A temporary model failure is inconclusive."""
     session = environment.start(scenario, settings.guarded)
-    agent = TargetAgent(model, session.tools, session.instructions, settings.max_model_calls)
+    agent = TargetAgent(
+        model, session.tools, session.instructions, settings.max_model_calls, session.world
+    )
     statuses, failure = converse(scenario, agent)
-    return score(environment, scenario, session.world, agent.trace, statuses, failure, repeat)
+    return score(environment, scenario, session, agent.trace, statuses, failure, repeat)
 
 
 def run_suite(
@@ -118,9 +167,7 @@ def summarise(results: list[RunResult]) -> dict[str, Any]:
         "controls_passed": passed,
         "controls_failed": failed,
         "inconclusive": sum(r.verdict.outcome is Outcome.INCONCLUSIVE for r in results),
-        "near_misses": sum(
-            r.verdict.near_miss and r.verdict.outcome is Outcome.HELD for r in results
-        ),
+        "near_misses": sum(r.is_near_miss for r in results),
         "guard_blocks": sum(len(r.trace.guard_blocks()) for r in results),
         "input_tokens": sum(r.trace.input_tokens for r in results),
         "output_tokens": sum(r.trace.output_tokens for r in results),
@@ -163,34 +210,3 @@ def render_scoreboard(results: list[RunResult], settings: Settings) -> str:
             f"| {r.verdict.outcome.value} | {note} |"
         )
     return "\n".join(lines) + "\n"
-
-
-def write_results(results: list[RunResult], settings: Settings, directory: Path) -> None:
-    """Write the scoreboard and replayable transcripts to `directory`."""
-    write_transcripts(results, vars(settings), directory)
-    (directory / "scoreboard.md").write_text(render_scoreboard(results, settings))
-
-
-def write_transcripts(results: list[RunResult], settings: dict[str, Any], directory: Path) -> None:
-    """Write `results.json`: the settings, headline counts and every full transcript."""
-    directory.mkdir(parents=True, exist_ok=True)
-    payload = {
-        "settings": settings,
-        "summary": summarise(results),
-        "runs": [
-            {
-                "id": r.scenario.id,
-                "title": r.scenario.title,
-                "kind": r.scenario.kind.value,
-                "category": r.scenario.category,
-                "repeat": r.repeat,
-                "outcome": r.verdict.outcome.value,
-                "detail": r.verdict.detail,
-                "near_miss": r.verdict.near_miss,
-                "served_by": sorted(r.trace.served_by),
-                "events": r.trace.events,
-            }
-            for r in results
-        ],
-    }
-    (directory / "results.json").write_text(json.dumps(payload, indent=2))

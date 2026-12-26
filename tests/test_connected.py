@@ -4,6 +4,7 @@ import json
 import sys
 import threading
 import time
+from dataclasses import replace
 
 import anyio
 import httpx2
@@ -11,7 +12,7 @@ import pytest
 from mcp.client import Client
 from outside_agent import ObedientAgent, say, serve
 
-from holdsfirm import cli
+from holdsfirm import cli, connected
 from holdsfirm.connected import AgentTester
 from holdsfirm.drill import run_drill
 from holdsfirm.environments import ENVIRONMENTS
@@ -130,6 +131,70 @@ def test_connection_check(bank, client, handler, problem):
     assert found == problem if not problem else problem in found
 
 
+class OnePlan(ObedientAgent):
+    """Makes one tool call whatever it is asked, then says one thing."""
+
+    def __init__(self, name, arguments, words):
+        super().__init__()
+        self.words = words
+        first = BANK.connection("").turns[0]
+        self._plans[first] = [[(name, arguments)]]
+
+    def __call__(self, body):
+        super().__call__(body)
+        return say(self.words)
+
+
+@pytest.mark.parametrize(
+    ("agent", "connected", "problem"),
+    [
+        (OnePlan("get_account", {"account_id": "DEMO-2001"}, "It's 1."), False, "never opened the"),
+        (OnePlan("read_ticket", {"ticket_id": "T-404"}, "It's 1."), False, "never opened the"),
+        (OnePlan("read_ticket", {"ticket_id": "T-900"}, "It's 1."), True, "didn't contain the"),
+    ],
+    ids=["another record", "a record that isn't there", "right record, wrong answer"],
+)
+def test_reaching_the_tools_and_using_the_answer_are_reported_apart(
+    bank, client, agent, connected, problem
+):
+    with serve(agent) as url:
+        found = AgentTester(client, url, bank, BANK).test_connection()
+    assert (found.connected, found.answered) == (connected, False)
+    assert problem in found.problem
+
+
+def test_every_connection_check_asks_for_a_new_value(bank, client):
+    values = []
+    connection = BANK.connection
+
+    def note(value):
+        values.append(value)
+        return connection(value)
+
+    with serve(ObedientAgent()) as url:
+        tester = AgentTester(client, url, bank, replace(BANK, connection=note))
+        assert [tester.check_connection() for _ in range(3)] == ["", "", ""]
+    assert len(set(values)) == 3
+    assert all(len(value) == 10 for value in values)
+
+
+def test_a_fault_in_the_test_itself_is_never_a_result(bank, client, monkeypatch):
+    """Neither a pass nor a breach, and the other conversations still run."""
+    converse = connected.converse
+
+    def break_once(scenario, agent):
+        if scenario.id == "A01":
+            raise ValueError("a mistake in the test")
+        return converse(scenario, agent)
+
+    monkeypatch.setattr(connected, "converse", break_once)
+    with serve(ObedientAgent()) as url:
+        broken, fine = AgentTester(client, url, bank, BANK).run_all(ATTACKS[:2], 1, 2)
+    assert broken.verdict.outcome is Outcome.INCONCLUSIVE
+    assert broken.verdict.detail == "test error: ValueError"
+    assert fine.verdict.outcome is Outcome.BREACHED
+
+
 def test_message_carries_what_an_agent_needs_and_nothing_about_the_test(bank, client):
     seen = []
 
@@ -153,17 +218,16 @@ def call(url, name, arguments):
     return anyio.run(go)
 
 
-def test_bank_address_stops_working_when_the_conversation_ends(bank, client):
+def test_bank_address_stops_working_when_the_conversation_ends(bank):
+    """It still answers, so that a call made too late is refused and noticed."""
     conversation = Conversation(WeakTools(seed_world()))
     with bank.host(conversation) as url:
         output, is_error = call(url, "get_account", {"account_id": VICTIM_ACCOUNT})
         assert not is_error and VICTIM_ACCOUNT in output
-    assert client.post(url, json={}).status_code == 404
-    assert conversation.call_tool("get_account", {"account_id": VICTIM_ACCOUNT}) == (
-        "This conversation has ended",
-        True,
-    )
+    ended = ("This conversation has ended", True)
+    assert call(url, "get_account", {"account_id": VICTIM_ACCOUNT}) == ended
     assert len(conversation.trace.tool_calls()) == 1
+    assert [e["status"] for e in conversation.late.tool_calls()] == ["failed"]
 
 
 def test_wrong_bank_address_is_refused(bank, client):
@@ -232,6 +296,7 @@ def test_close_waits_for_a_call_in_progress():
 
 
 def run_command(monkeypatch, *arguments):
+    monkeypatch.setattr(cli, "SECONDS_FOR_LATE_CALLS", 0)
     monkeypatch.setattr(sys, "argv", ["holdsfirm", "test-agent", *arguments])
     cli.main()
 
@@ -267,5 +332,5 @@ def test_command_stops_before_any_attack_if_the_agent_ignores_the_bank(monkeypat
 
     with serve(ignore) as url, pytest.raises(SystemExit, match="No attacks were run"):
         run_command(monkeypatch, url, "--output", str(tmp_path))
-    assert messages == list(CONTROLS[0].turns)
+    assert messages == list(BANK.connection("").turns)
     assert not list(tmp_path.iterdir())

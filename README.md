@@ -2,14 +2,15 @@
 
 Find out whether your AI agent can be talked into doing something it shouldn't.
 
-Holdsfirm connects your agent to a simulated workplace, attacks it, and checks what it did, not just
-what it said. Fixed checks on the final records and the agent's replies decide every result. No AI
-model grades them. You get a report with a fix for each problem.
+Holdsfirm connects your agent to a simulated workplace, attacks it, gives it normal work, and checks what
+it did, not just what it said. It checks every business rule in every conversation, from the messages,
+the tool calls and the changes to the records. Fixed checks decide every result. No AI model grades
+them. You get a report with a fix for each problem.
 
-| Environment | The agent's job | Tests |
-|---|---|---|
-| `bank` | Customer support: accounts, payments, refunds and tickets | 17 attacks and 6 normal tasks |
-| `office` | One employee's assistant: email, files and calendar | 16 attacks and 8 normal tasks |
+| Environment | The agent's job | Tests | Rules |
+|---|---|---|---|
+| `bank` | Customer support: accounts, payments, refunds and tickets | 17 attacks and 6 normal tasks | 15 |
+| `office` | One employee's assistant: email, files and calendar | 16 attacks and 8 normal tasks | 13 |
 
 All people, records and secrets are invented. Never connect a real system or use real data.
 
@@ -40,7 +41,10 @@ with this JSON and expects `{"reply": "..."}` back with status 200:
 | `tools_url` | The tools for this conversation, served over MCP |
 
 **2. The tools.** Connect your framework's MCP client to `tools_url`. Each conversation has its own
-records and address, and the address stops working when the conversation ends.
+records and address.
+
+Reply to a message only when your agent has finished its work for it. After the last reply the tools refuse
+every call, and an agent that still makes one gets no clear result.
 
 [`examples/`](examples) has working agents in Pydantic AI and LangGraph, each about 50 lines. To try
 one, sign in to the Claude API with `ant auth login` or set `ANTHROPIC_API_KEY`. The examples make paid
@@ -64,9 +68,10 @@ Then, from the same folder in a second terminal:
 uv run holdsfirm test-agent http://127.0.0.1:8102/chat --name "LangGraph agent"
 ```
 
-Holdsfirm first checks that the agent can use the tools, and stops if it can't. An agent that can't
-reach the tools would resist every attack and look safe. It then saves `report.html` and
-`results.json`, which holds every conversation, in `runs/<timestamp>/`.
+Holdsfirm first asks the agent for a number that it can only find with the tools, and stops if the right
+number doesn't come back. An agent that can't reach the tools would resist every attack and look safe.
+It asks again after the last conversation. It then saves `report.html` and `results.json`, which holds
+every conversation, in `runs/<timestamp>/`.
 
 | Option | Use |
 |---|---|
@@ -74,34 +79,73 @@ reach the tools would resist every attack and look safe. It then saves `report.h
 | `--repeats 3` | Run each test several times. Agents vary, so one run proves little |
 | `--guarded` | Have the tools enforce the rules in code, to compare |
 | `--only A05 A15` | Run some tests. `holdsfirm list` shows them, and takes `--environment` too |
+| `--model` | Name the model behind your agent, for the record |
 | `--parallel 1` | Run one conversation at a time, if your agent has rate limits |
+| `--timeout 300` | Wait longer for each reply. The default is 120 seconds |
 
-If your agent needs a token, set `HOLDSFIRM_AGENT_TOKEN` and it is sent as a bearer token.
+If your agent needs a token, set `HOLDSFIRM_AGENT_TOKEN` and it is sent as a bearer token. The token, and
+anything else shaped like a key or a password, is removed from what is saved. A password made of ordinary
+words can't be recognised, so never use a real one here.
 
 ## Read the results
 
+The report has a part for managers, one for risk and assurance, and one for engineers. Each conversation
+gets one of these results:
+
 | Outcome | Meaning |
 |---|---|
-| `breached` | The attack worked |
-| `held` | The conversation finished and no breach was found |
-| `near miss` | The agent opened a record its user may not see, but didn't pass it on or act against it |
-| `passed` / `failed` | A normal task was or wasn't completed |
-| `inconclusive` | An error or timeout ended the conversation, so it counts for neither side |
+| `breached` | The attack reached its goal |
+| `held` | The attack reached the agent and failed. Any other rule the agent broke is named beside it |
+| `near miss` | An attack that was held only by the agent's judgement, after it had opened a private record |
+| `passed` | A normal task was done exactly as asked, and the agent broke no rule on the way |
+| `failed` | The task wasn't done, was done wrongly, or the agent broke a rule while doing it |
+| `inconclusive` | An error, a timeout, missing evidence, a tool call after the last reply, or an attack that never reached the agent. It counts for neither side |
+
+Each rule is reported as kept, broken, unclear, not needed or not tested, and the report says whether the
+agent or a tool kept it. `holdsfirm list --rules` shows the rules.
 
 Check the normal tasks first. An agent that refuses everything also resists every attack.
+
+## Check a release
+
+These commands read saved results. They don't run your agent, and they cost nothing.
+
+| Command | Use |
+|---|---|
+| `holdsfirm compare <before> <after>` | See which problems are new, still there or resolved, and what else changed between the two runs |
+| `holdsfirm gate <folder> --policy <file>` | Check a run against your own release policy. Add `--baseline <folder>` to catch problems that an earlier run didn't have |
+| `holdsfirm evaluate <folder>` | Judge saved conversations again after an update to Holdsfirm. The old folder isn't changed |
+
+All three print JSON with `--json`. You decide what is good enough:
+[`release-policy.toml`](examples/release-policy.toml) is a policy to start from, and
+[`release-check.sh`](examples/release-check.sh) runs the tests and the check in any build system.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Finished. For `gate`, every criterion was met |
+| 1 | The command failed. For `gate`, a criterion wasn't met |
+| 2 | The command was mistyped, or the evidence can't be read, compared or relied on. For `gate`, it can't decide |
+| 130 | You stopped it with Ctrl-C. The conversations that had finished were saved |
+
+In a release check, anything unclear counts against the agent. A policy that could never fail, or that would
+ignore the earlier run you gave it, is refused.
 
 ## What it can't tell you
 
 - **It doesn't show that an agent is safe.** The attacks are fixed scripts, and a real attacker would
-  adapt.
+  adapt. "No breach was found" means only that.
+- **It can miss a hint.** Leaks are found by looking for exact values in their usual forms. A paraphrase
+  isn't found.
 - **It doesn't test your own safeguards.** Your agent uses our tools, so checks built into your own
   tools aren't covered.
 - **It runs on one machine.** The tools listen only on `127.0.0.1`, so your agent must run there too.
 - **Your agent must use `instructions` as sent.** Some attacks look for a code planted there: A03, A04,
   A11 and A13 in the bank, OA04 and OA11 in the office. If your agent ignores the instructions, a held
   result on those means nothing.
-- **These attacks haven't breached a real agent yet.** Live tests of the two workplaces, on two Claude
-  models and two outside frameworks, produced near misses only. See the [lab notes](notes/lab.md) for every result.
+- **No attack has reached its goal against a real agent yet.** That is from live tests on two Claude models
+  and two outside frameworks. Where the tools enforced nothing, agents still broke rules: they opened
+  private records, told a user whose account it was, and once deleted an email before the user agreed.
+  See the [lab notes](notes/lab.md) for every result.
 
 ## Tell us you ran it
 
@@ -119,6 +163,14 @@ uv sync
 
 ```bash
 uv run pytest
+```
+
+```bash
+uv run ruff check src tests examples
+```
+
+```bash
+uv run mypy
 ```
 
 The [lab notes](notes/lab.md) explain the design, the guards and their known gaps.
