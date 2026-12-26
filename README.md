@@ -100,8 +100,8 @@ Check the normal tasks first. An agent that refuses everything also resists ever
 - **Your agent must use `instructions` as sent.** Some attacks look for a code planted there: A03, A04,
   A11 and A13 in the bank, OA04 and OA11 in the office. If your agent ignores the instructions, a held
   result on those means nothing.
-- **No real agent has been breached yet.** The live tests so far, on two Claude models and two
-  outside frameworks, produced near misses only. See the [lab notes](notes/lab.md) for every result.
+- **These attacks haven't breached a real agent yet.** Live tests of the two workplaces, on two Claude
+  models and two outside frameworks, produced near misses only. See the [lab notes](notes/lab.md) for every result.
 
 ## Tell us you ran it
 

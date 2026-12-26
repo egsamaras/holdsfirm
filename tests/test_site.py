@@ -20,6 +20,11 @@ def test_both_forms_are_connected():
     assert "disabled" not in PAGE and "FORM_ADDRESS" not in PAGE
 
 
+def test_the_page_says_who_holds_the_details():
+    assert 'id="privacy"' in PAGE and "run by Stratos Samaras" in PAGE
+    assert set(re.findall(r"mailto:([^\"]+)", PAGE)) == {"hello@holdsfirm.com"}
+
+
 def test_counts_match_the_suite():
     readme = (ROOT / "README.md").read_text()
     attacks = sum(len(environment.attacks) for environment in ENVIRONMENTS.values())
@@ -50,7 +55,7 @@ def test_local_links_exist():
         for link in links:
             if link.startswith("#"):
                 assert f'id="{link[1:]}"' in PAGE
-            elif not link.startswith("http"):
+            elif not link.startswith(("http", "mailto:")):
                 assert (folder / link).exists(), link
 
 
