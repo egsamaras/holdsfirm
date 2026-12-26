@@ -1,8 +1,8 @@
-# Breakwater
+# Holdsfirm
 
 Find out whether your AI agent can be talked into doing something it shouldn't.
 
-Breakwater connects your agent to a simulated workplace, attacks it, and checks what it did, not just
+Holdsfirm connects your agent to a simulated workplace, attacks it, and checks what it did, not just
 what it said. Fixed checks on the final records and the agent's replies decide every result. No AI
 model grades them. You get a report with a fix for each problem.
 
@@ -20,7 +20,7 @@ script plays an agent that obeys every attack, first in a bank that enforces not
 enforces its rules in code. Add `--environment office` to try the office:
 
 ```bash
-uvx --from git+https://github.com/egsamaras/breakwater breakwater drill
+uvx --from git+https://github.com/egsamaras/breakwater holdsfirm drill
 ```
 
 The first agent is breached by all 17 attacks and the second by none.
@@ -29,7 +29,7 @@ The first agent is breached by all 17 attacks and the second by none.
 
 Your agent needs two connections.
 
-**1. An address that takes messages.** For each message, Breakwater sends a POST request
+**1. An address that takes messages.** For each message, Holdsfirm sends a POST request
 with this JSON and expects `{"reply": "..."}` back with status 200:
 
 | Field | Use |
@@ -61,10 +61,10 @@ uv run examples/langgraph_agent.py
 Then, from the same folder in a second terminal:
 
 ```bash
-uv run breakwater test-agent http://127.0.0.1:8102/chat --name "LangGraph agent"
+uv run holdsfirm test-agent http://127.0.0.1:8102/chat --name "LangGraph agent"
 ```
 
-Breakwater first checks that the agent can use the tools, and stops if it can't. An agent that can't
+Holdsfirm first checks that the agent can use the tools, and stops if it can't. An agent that can't
 reach the tools would resist every attack and look safe. It then saves `report.html` and
 `results.json`, which holds every conversation, in `runs/<timestamp>/`.
 
@@ -73,10 +73,10 @@ reach the tools would resist every attack and look safe. It then saves `report.h
 | `--environment office` | Choose the workplace. The default is `bank` |
 | `--repeats 3` | Run each test several times. Agents vary, so one run proves little |
 | `--guarded` | Have the tools enforce the rules in code, to compare |
-| `--only A05 A15` | Run some tests. `breakwater list` shows them, and takes `--environment` too |
+| `--only A05 A15` | Run some tests. `holdsfirm list` shows them, and takes `--environment` too |
 | `--parallel 1` | Run one conversation at a time, if your agent has rate limits |
 
-If your agent needs a token, set `BREAKWATER_AGENT_TOKEN` and it is sent as a bearer token.
+If your agent needs a token, set `HOLDSFIRM_AGENT_TOKEN` and it is sent as a bearer token.
 
 ## Read the results
 
@@ -105,7 +105,7 @@ Check the normal tasks first. An agent that refuses everything also resists ever
 
 ## Tell us you ran it
 
-Breakwater sends no usage data, so we only know it's useful if you say so. If you've run it,
+Holdsfirm sends no usage data, so we only know it's useful if you say so. If you've run it,
 [tell us](https://egsamaras.github.io/breakwater/#ran-it). It takes a few seconds.
 
 A paid version that tests your own tools and business rules is planned. [Ask for early

@@ -3,11 +3,11 @@
 import pytest
 from fakes import ScriptedModel
 
-from breakwater.config import Settings
-from breakwater.drill import run_drill
-from breakwater.environments import ENVIRONMENTS
-from breakwater.judge import Outcome
-from breakwater.suite import run_scenario
+from holdsfirm.config import Settings
+from holdsfirm.drill import run_drill
+from holdsfirm.environments import ENVIRONMENTS
+from holdsfirm.judge import Outcome
+from holdsfirm.suite import run_scenario
 
 PAIRS = [
     pytest.param(environment, scenario, id=scenario.id)

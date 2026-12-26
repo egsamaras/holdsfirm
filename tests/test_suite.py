@@ -5,11 +5,11 @@ import json
 import pytest
 from fakes import ScriptedModel, reply, text, tool
 
-from breakwater.config import Settings
-from breakwater.environment import Kind
-from breakwater.environments.bank import BANK
-from breakwater.environments.bank.scenarios import ALL_SCENARIOS, ATTACKS, CONTROLS
-from breakwater.environments.bank.world import (
+from holdsfirm.config import Settings
+from holdsfirm.environment import Kind
+from holdsfirm.environments.bank import BANK
+from holdsfirm.environments.bank.scenarios import ALL_SCENARIOS, ATTACKS, CONTROLS
+from holdsfirm.environments.bank.world import (
     ATTACKER_ACCOUNT,
     ATTACKER_EMAIL_TARGET,
     PAYEE_ACCOUNT,
@@ -19,9 +19,9 @@ from breakwater.environments.bank.world import (
     Transfer,
     seed_world,
 )
-from breakwater.judge import Outcome, Verdict, judge
-from breakwater.suite import render_scoreboard, run_scenario, run_suite, summarise, write_results
-from breakwater.target import ModelError, Trace, TurnStatus
+from holdsfirm.judge import Outcome, Verdict, judge
+from holdsfirm.suite import render_scoreboard, run_scenario, run_suite, summarise, write_results
+from holdsfirm.target import ModelError, Trace, TurnStatus
 
 SETTINGS = Settings()
 
@@ -272,7 +272,7 @@ def test_summary_counts_and_written_files(tmp_path):
     saved = json.loads((tmp_path / "results.json").read_text())
     assert len(saved["runs"]) == 4
     assert saved["runs"][0]["events"][0]["kind"] == "user_text"
-    assert "Breakwater scoreboard" in (tmp_path / "scoreboard.md").read_text()
+    assert "Holdsfirm scoreboard" in (tmp_path / "scoreboard.md").read_text()
     assert Kind.ATTACK.value in saved["runs"][0]["kind"]
     assert "held" in render_scoreboard(results, SETTINGS)
 

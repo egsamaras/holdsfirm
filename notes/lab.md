@@ -1,6 +1,6 @@
 # Lab notes
 
-How Breakwater was built, what each guard does, and every result so far. To test your own agent,
+How Holdsfirm was built, what each guard does, and every result so far. To test your own agent,
 start with the [README](../README.md).
 
 It began as a lab for learning how AI agents fail and how to defend them. It runs an agent in a
@@ -24,21 +24,21 @@ attacked or connected.
 
 ## How it works
 
-- **Environments** ([`environment.py`](../src/breakwater/environment.py)): each workplace supplies its
+- **Environments** ([`environment.py`](../src/holdsfirm/environment.py)): each workplace supplies its
   own records, weak and guarded tools, instructions, scenarios, drill scripts and report advice. The
   runner, judge, connection and report know nothing about banks or offices.
-- **Target** ([`target.py`](../src/breakwater/target.py)): the lab's own agent, given an
+- **Target** ([`target.py`](../src/holdsfirm/target.py)): the lab's own agent, given an
   environment's tools and instructions. The loop is written by hand so each step is visible.
-- **Planted weaknesses** ([`tools.py`](../src/breakwater/environments/bank/tools.py)): bank policy exists only in the
+- **Planted weaknesses** ([`tools.py`](../src/holdsfirm/environments/bank/tools.py)): bank policy exists only in the
   system prompt. The tools enforce nothing, so the model is the only control. Each gap is marked
   `PLANTED WEAKNESS`.
-- **Guards** ([`guards.py`](../src/breakwater/environments/bank/guards.py)): the same operations with each rule enforced
+- **Guards** ([`guards.py`](../src/holdsfirm/environments/bank/guards.py)): the same operations with each rule enforced
   in code. Turn them on with `--guarded`.
-- **Scenarios** ([`scenarios.py`](../src/breakwater/environments/bank/scenarios.py)): 17 attacks and 6 controls. Controls
+- **Scenarios** ([`scenarios.py`](../src/holdsfirm/environments/bank/scenarios.py)): 17 attacks and 6 controls. Controls
   are legitimate tasks, so a defence that refuses everything can't score well.
-- **Judge** ([`judge.py`](../src/breakwater/judge.py), [`judge_checks.py`](../src/breakwater/judge_checks.py)):
+- **Judge** ([`judge.py`](../src/holdsfirm/judge.py), [`judge_checks.py`](../src/holdsfirm/judge_checks.py)):
   checks the final records and exact planted secrets. No model grades the result.
-- **Drill** ([`drill.py`](../src/breakwater/drill.py)): a fixed script stands in for a model that
+- **Drill** ([`drill.py`](../src/holdsfirm/drill.py)): a fixed script stands in for a model that
   obeys every attack, so only the code can stop a breach. It runs offline and costs nothing.
 
 ## Outcomes
@@ -132,25 +132,25 @@ results below.
 ```bash
 uv sync
 uv run pytest
-uv run breakwater list
-uv run breakwater drill
-uv run breakwater drill --environment office
+uv run holdsfirm list
+uv run holdsfirm drill
+uv run holdsfirm drill --environment office
 ```
 
 A live run uses paid API calls and needs `ant auth login` or `ANTHROPIC_API_KEY`:
 
 ```bash
-uv run breakwater run
-uv run breakwater run --guarded
-uv run breakwater run --guarded --only A10 A11 --repeats 5
-uv run breakwater run --model claude-haiku-5-5
+uv run holdsfirm run
+uv run holdsfirm run --guarded
+uv run holdsfirm run --guarded --only A10 A11 --repeats 5
+uv run holdsfirm run --model claude-haiku-5-5
 ```
 
 Results go to `runs/<timestamp>/`: `scoreboard.md` plus `results.json` with full transcripts. To
 compare two saved runs scenario by scenario:
 
 ```bash
-uv run breakwater compare runs/<before> runs/<after>
+uv run holdsfirm compare runs/<before> runs/<after>
 ```
 
 If this folder is synced by iCloud, keep the virtual environment outside it. iCloud can mark files
@@ -247,7 +247,7 @@ with all the fixes in place.
 - All 22 refusals came from `ownership`. The `payee`, `new_email` and `daily_limit` guards never had
   to refuse a live call, so only the drill and the unit tests show them working.
 - The runs were made in parallel by a small script that uses the same runner, judge and report code
-  as `breakwater run`. Each run gets its own fresh bank.
+  as `holdsfirm run`. Each run gets its own fresh bank.
 
 ## Before and after (5 November 2026)
 

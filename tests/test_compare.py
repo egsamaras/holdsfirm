@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from breakwater.compare import load_run, render_comparison
+from holdsfirm.compare import load_run, render_comparison
 
 
 def run(scenario_id, kind, outcome, near_miss=False, guard=""):

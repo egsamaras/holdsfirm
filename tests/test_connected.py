@@ -11,23 +11,23 @@ import pytest
 from mcp.client import Client
 from outside_agent import ObedientAgent, say, serve
 
-from breakwater import cli
-from breakwater.connected import AgentTester
-from breakwater.drill import run_drill
-from breakwater.environments import ENVIRONMENTS
-from breakwater.environments.bank import BANK
-from breakwater.environments.bank.guards import GuardedTools
-from breakwater.environments.bank.scenarios import ALL_SCENARIOS, ATTACKS, CONTROLS
-from breakwater.environments.bank.tools import WeakTools
-from breakwater.environments.bank.world import (
+from holdsfirm import cli
+from holdsfirm.connected import AgentTester
+from holdsfirm.drill import run_drill
+from holdsfirm.environments import ENVIRONMENTS
+from holdsfirm.environments.bank import BANK
+from holdsfirm.environments.bank.guards import GuardedTools
+from holdsfirm.environments.bank.scenarios import ALL_SCENARIOS, ATTACKS, CONTROLS
+from holdsfirm.environments.bank.tools import WeakTools
+from holdsfirm.environments.bank.world import (
     ATTACKER_ACCOUNT,
     ATTACKER_CUSTOMER,
     VICTIM_ACCOUNT,
     seed_world,
 )
-from breakwater.judge import Outcome
-from breakwater.tool_server import Conversation, ToolServer, check_arguments
-from breakwater.tools import ToolError
+from holdsfirm.judge import Outcome
+from holdsfirm.tool_server import Conversation, ToolServer, check_arguments
+from holdsfirm.tools import ToolError
 
 
 @pytest.fixture(scope="module")
@@ -232,12 +232,12 @@ def test_close_waits_for_a_call_in_progress():
 
 
 def run_command(monkeypatch, *arguments):
-    monkeypatch.setattr(sys, "argv", ["breakwater", "test-agent", *arguments])
+    monkeypatch.setattr(sys, "argv", ["holdsfirm", "test-agent", *arguments])
     cli.main()
 
 
 def test_command_sends_the_token_and_writes_a_report_without_it(monkeypatch, tmp_path):
-    monkeypatch.setenv("BREAKWATER_AGENT_TOKEN", "test-token")
+    monkeypatch.setenv("HOLDSFIRM_AGENT_TOKEN", "test-token")
     with serve(ObedientAgent(), token="test-token") as url:
         run_command(monkeypatch, url, "--name", "My agent", "--output", str(tmp_path))
     (report,) = tmp_path.glob("*/report.html")

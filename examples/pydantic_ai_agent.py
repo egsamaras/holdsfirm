@@ -6,7 +6,7 @@
 #     "uvicorn>=0.58",
 # ]
 # ///
-"""A Pydantic AI agent that Breakwater can test.
+"""A Pydantic AI agent that Holdsfirm can test.
 
 Start it with `uv run examples/pydantic_ai_agent.py`.
 """

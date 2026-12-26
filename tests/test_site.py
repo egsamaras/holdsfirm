@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from breakwater.environments import ENVIRONMENTS
+from holdsfirm.environments import ENVIRONMENTS
 
 ROOT = Path(__file__).parent.parent
 PAGE = (ROOT / "docs/index.html").read_text()
@@ -51,6 +51,6 @@ def test_local_links_exist():
 
 
 def test_the_command_points_to_a_real_form():
-    from breakwater.cli import TELL_US
+    from holdsfirm.cli import TELL_US
 
     assert f'id="{TELL_US.partition("#")[2]}"' in PAGE

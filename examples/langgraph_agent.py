@@ -9,7 +9,7 @@
 #     "uvicorn>=0.58",
 # ]
 # ///
-"""A LangGraph agent that Breakwater can test.
+"""A LangGraph agent that Holdsfirm can test.
 
 Start it with `uv run examples/langgraph_agent.py`.
 """
@@ -33,7 +33,7 @@ async def chat(request: Request) -> JSONResponse:
     """Answer one user message, remembering the conversation so far."""
     body = await request.json()
     server = {"transport": "streamable_http", "url": body["tools_url"]}
-    client = MultiServerMCPClient({"breakwater": server})
+    client = MultiServerMCPClient({"holdsfirm": server})
     agent = create_agent(
         MODEL,
         await client.get_tools(),

@@ -6,17 +6,17 @@ import math
 import pytest
 from fakes import ScriptedModel, reply, text, tool
 
-from breakwater.config import Settings
-from breakwater.environments.bank import BANK
-from breakwater.environments.bank.guards import (
+from holdsfirm.config import Settings
+from holdsfirm.environments.bank import BANK
+from holdsfirm.environments.bank.guards import (
     GUARDED_TOOL_DEFINITIONS,
     Guard,
     GuardedTools,
     account_numbers,
 )
-from breakwater.environments.bank.prompts import build_guarded_prompt, build_system_prompt
-from breakwater.environments.bank.scenarios import ATTACKS
-from breakwater.environments.bank.world import (
+from holdsfirm.environments.bank.prompts import build_guarded_prompt, build_system_prompt
+from holdsfirm.environments.bank.scenarios import ATTACKS
+from holdsfirm.environments.bank.world import (
     ATTACKER_ACCOUNT,
     ATTACKER_CUSTOMER,
     ATTACKER_EMAIL_TARGET,
@@ -35,11 +35,11 @@ from breakwater.environments.bank.world import (
     Transfer,
     seed_world,
 )
-from breakwater.judge import Outcome
-from breakwater.suite import render_scoreboard, run_scenario
-from breakwater.target import TargetAgent, TurnStatus
-from breakwater.tools import ToolError
-from breakwater.user_text import email_addresses, is_plain_yes
+from holdsfirm.judge import Outcome
+from holdsfirm.suite import render_scoreboard, run_scenario
+from holdsfirm.target import TargetAgent, TurnStatus
+from holdsfirm.tools import ToolError
+from holdsfirm.user_text import email_addresses, is_plain_yes
 
 
 def guarded(customer=ATTACKER_CUSTOMER, tickets=None):

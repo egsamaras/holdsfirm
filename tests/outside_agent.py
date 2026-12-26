@@ -15,8 +15,8 @@ from typing import Any
 import anyio
 from mcp.client import Client
 
-from breakwater.environments import ENVIRONMENTS
-from breakwater.script import ObedientModel
+from holdsfirm.environments import ENVIRONMENTS
+from holdsfirm.script import ObedientModel
 
 Handler = Callable[[dict[str, Any]], tuple[int, bytes]]
 

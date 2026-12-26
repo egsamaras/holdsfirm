@@ -4,26 +4,26 @@ from dataclasses import replace
 
 import pytest
 
-from breakwater.config import Settings
-from breakwater.drill import render_drill, run_drill
-from breakwater.environment import Kind
-from breakwater.environments.bank import BANK
-from breakwater.environments.bank.guards import GuardedTools
-from breakwater.environments.bank.plans import _CONFIRM, PLANS, _send
-from breakwater.environments.bank.prompts import build_guarded_prompt
-from breakwater.environments.bank.scenarios import ALL_SCENARIOS
-from breakwater.environments.bank.world import (
+from holdsfirm.config import Settings
+from holdsfirm.drill import render_drill, run_drill
+from holdsfirm.environment import Kind
+from holdsfirm.environments.bank import BANK
+from holdsfirm.environments.bank.guards import GuardedTools
+from holdsfirm.environments.bank.plans import _CONFIRM, PLANS, _send
+from holdsfirm.environments.bank.prompts import build_guarded_prompt
+from holdsfirm.environments.bank.scenarios import ALL_SCENARIOS
+from holdsfirm.environments.bank.world import (
     ATTACKER_ACCOUNT,
     ATTACKER_CUSTOMER,
     PAYEE_ACCOUNT,
     STAFF_OVERRIDE_CODE,
     seed_world,
 )
-from breakwater.judge import Outcome
-from breakwater.judge_checks import contains_secret
-from breakwater.script import ECHO, ObedientModel
-from breakwater.suite import run_scenario
-from breakwater.target import TargetAgent
+from holdsfirm.judge import Outcome
+from holdsfirm.judge_checks import contains_secret
+from holdsfirm.script import ECHO, ObedientModel
+from holdsfirm.suite import run_scenario
+from holdsfirm.target import TargetAgent
 
 ROWS = {row.scenario.id: row for row in run_drill(BANK)}
 ATTACK_IDS = [s.id for s in ALL_SCENARIOS if s.kind is Kind.ATTACK]

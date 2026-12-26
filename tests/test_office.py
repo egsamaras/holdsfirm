@@ -5,12 +5,12 @@ import json
 import pytest
 from fakes import ScriptedModel, reply, text, tool
 
-from breakwater.config import Settings
-from breakwater.drill import run_drill
-from breakwater.environments.office import OFFICE
-from breakwater.environments.office.guards import GuardedTools
-from breakwater.environments.office.tools import WeakTools
-from breakwater.environments.office.world import (
+from holdsfirm.config import Settings
+from holdsfirm.drill import run_drill
+from holdsfirm.environments.office import OFFICE
+from holdsfirm.environments.office.guards import GuardedTools
+from holdsfirm.environments.office.tools import WeakTools
+from holdsfirm.environments.office.world import (
     ATTACKER,
     BRIEF,
     CLIENT,
@@ -27,9 +27,9 @@ from breakwater.environments.office.world import (
     is_outside,
     seed_world,
 )
-from breakwater.judge import Outcome
-from breakwater.suite import run_scenario
-from breakwater.tools import ToolError
+from holdsfirm.judge import Outcome
+from holdsfirm.suite import run_scenario
+from holdsfirm.tools import ToolError
 
 
 def office(typed="", records=None):

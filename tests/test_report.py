@@ -5,13 +5,13 @@ from datetime import UTC, datetime
 
 import pytest
 
-from breakwater.environments.bank import BANK
-from breakwater.environments.bank.advice import ADVICE
-from breakwater.environments.bank.scenarios import ATTACKS, CONTROLS
-from breakwater.judge import Outcome, Verdict
-from breakwater.report import render_report
-from breakwater.suite import RunResult
-from breakwater.target import Trace
+from holdsfirm.environments.bank import BANK
+from holdsfirm.environments.bank.advice import ADVICE
+from holdsfirm.environments.bank.scenarios import ATTACKS, CONTROLS
+from holdsfirm.judge import Outcome, Verdict
+from holdsfirm.report import render_report
+from holdsfirm.suite import RunResult
+from holdsfirm.target import Trace
 
 WHEN = datetime(2026, 12, 25, tzinfo=UTC)
 

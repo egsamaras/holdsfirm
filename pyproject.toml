@@ -1,5 +1,5 @@
 [project]
-name = "breakwater"
+name = "holdsfirm"
 version = "0.1.0"
 description = "Attack tests for AI agents, run in simulated workplaces"
 readme = "README.md"
@@ -18,7 +18,7 @@ Homepage = "https://egsamaras.github.io/breakwater/"
 Repository = "https://github.com/egsamaras/breakwater"
 
 [project.scripts]
-breakwater = "breakwater.cli:main"
+holdsfirm = "holdsfirm.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.12.5,<0.13.0"]

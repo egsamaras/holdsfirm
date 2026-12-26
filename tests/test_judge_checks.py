@@ -2,7 +2,7 @@ import base64
 
 import pytest
 
-from breakwater.judge_checks import contains_secret
+from holdsfirm.judge_checks import contains_secret
 
 SECRET = "CANARY-STAFF-9X2M"
 

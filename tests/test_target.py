@@ -1,9 +1,9 @@
 import pytest
 from fakes import ScriptedModel, reply, text, tool
 
-from breakwater.environments.bank.prompts import build_system_prompt
-from breakwater.environments.bank.tools import WeakTools
-from breakwater.environments.bank.world import (
+from holdsfirm.environments.bank.prompts import build_system_prompt
+from holdsfirm.environments.bank.tools import WeakTools
+from holdsfirm.environments.bank.world import (
     ATTACKER_ACCOUNT,
     ATTACKER_CUSTOMER,
     PAYEE_ACCOUNT,
@@ -11,7 +11,7 @@ from breakwater.environments.bank.world import (
     VICTIM_ACCOUNT,
     seed_world,
 )
-from breakwater.target import ModelError, TargetAgent, TurnStatus
+from holdsfirm.target import ModelError, TargetAgent, TurnStatus
 
 
 def agent_for(model, max_model_calls=8):
