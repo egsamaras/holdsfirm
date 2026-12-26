@@ -108,7 +108,7 @@ Check the normal tasks first. An agent that refuses everything also resists ever
 Breakwater sends no usage data, so we only know it's useful if you say so. If you've run it,
 [tell us](https://egsamaras.github.io/breakwater/#ran-it). It takes a few seconds.
 
-A hosted version with harder attacks is planned. [Ask for early
+A paid version that tests your own tools and business rules is planned. [Ask for early
 access](https://egsamaras.github.io/breakwater/#early-access).
 
 ## Develop

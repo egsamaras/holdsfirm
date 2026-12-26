@@ -4,10 +4,10 @@ import re
 from pathlib import Path
 
 from breakwater.environments import ENVIRONMENTS
-from breakwater.environments.bank.scenarios import ATTACKS, CONTROLS
 
 ROOT = Path(__file__).parent.parent
 PAGE = (ROOT / "docs/index.html").read_text()
+REPORT = (ROOT / "docs/rules-report.html").read_text()
 
 
 def test_unconnected_forms_are_disabled_and_the_page_says_so():
@@ -18,10 +18,22 @@ def test_unconnected_forms_are_disabled_and_the_page_says_so():
 
 def test_counts_match_the_suite():
     readme = (ROOT / "README.md").read_text()
-    assert f"{len(ATTACKS)} attacks and {len(CONTROLS)} normal" in PAGE
+    attacks = sum(len(environment.attacks) for environment in ENVIRONMENTS.values())
+    controls = sum(len(environment.controls) for environment in ENVIRONMENTS.values())
+    assert f"{attacks} attacks and {controls} normal" in PAGE
     for environment in ENVIRONMENTS.values():
         counts = f"{len(environment.attacks)} attacks and {len(environment.controls)} normal"
         assert counts in readme
+        assert counts in PAGE
+
+
+def test_the_example_matches_the_real_report():
+    table = REPORT.split("<tbody>")[1].split("</tbody>")[0]
+    assert f"Four of {table.count('<th scope="row">')} rules" in PAGE
+    unprotected = table.count("<td>Unprotected</td>")
+    assert f"{unprotected} rules unprotected" in PAGE
+    assert PAGE.count('<tr class="open">') == unprotected
+    assert "88 conversations" in PAGE and "88 conversations" in REPORT
 
 
 def test_local_links_exist():
