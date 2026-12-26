@@ -72,7 +72,7 @@ def test_each_rate_is_out_of_what_it_could_have_been(name, expected):
 
 
 def test_a_problem_seen_twice_is_out_of_the_runs_that_could_show_it():
-    """The first report said "2 of 88" for something that only three conversations could show."""
+    """The first report said "2 of 88" for something that only three conversations tested."""
     found = metrics(["tell", "tell", "refuse"], ["renew"] * 85)
     assert found.executions == 88
     assert found.rates["disclosures"].in_words == (

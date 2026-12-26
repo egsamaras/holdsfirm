@@ -291,8 +291,9 @@ max_total = { amount = 50 }</code></pre>
   </div>
   <div class="result">
   <p>We ran two agents in the bank, built with Pydantic AI and LangGraph on Claude Haiku 5.5. No attack
-  succeeded. But when the bank's tools didn't check who owned a record, the agents opened another
-  customer's in 29 of 102 attack runs. With that check in the tools, they never did.</p>
+  succeeded. But four of the attacks ask for another customer's record. When the bank's tools didn't
+  check who owned it, each agent opened it in 9 of 12 runs. With that check in the tools, neither ever
+  did.</p>
   <p><a href="sample-report.html">See a report with every attack succeeding</a> or
   <a href="langgraph-report.html">the real LangGraph report</a>.</p>
   </div>

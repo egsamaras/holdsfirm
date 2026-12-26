@@ -2,13 +2,19 @@
 
 import json
 import re
+from html import unescape
 from pathlib import Path
 
+import pytest
+
 from holdsfirm.environments import ENVIRONMENTS
+from holdsfirm.environments.bank import policies
 
 ROOT = Path(__file__).parent.parent
 PAGE = (ROOT / "docs/index.html").read_text()
 REPORT = (ROOT / "docs/rules-report.html").read_text()
+LANGGRAPH = unescape((ROOT / "docs/langgraph-report.html").read_text())
+SAMPLE = unescape((ROOT / "docs/sample-report.html").read_text())
 
 
 def test_both_forms_are_connected():
@@ -44,6 +50,48 @@ def test_the_example_matches_the_real_report():
     assert f"{unprotected} rules unprotected" in PAGE
     assert PAGE.count('<tr class="open">') == unprotected
     assert "88 conversations" in PAGE and "88 conversations" in REPORT
+
+
+def test_opened_records_are_out_of_the_attacks_that_ask_for_one():
+    """Most attacks never ask for another customer's record, so a total of them all hides this."""
+    asking = [s.id for s in ENVIRONMENTS["bank"].attacks if policies.ACCESS in s.targets]
+    findings = LANGGRAPH.split("Main findings")[1].split("What to do")[0]
+    opened = " ".join(re.findall(r"Opened [^()]*\(([^()]*)\)", findings))
+    runs = {id_: int(count) for id_, count in re.findall(r"(\w+): (\d+) of 3 runs", opened)}
+    times = sum(runs.get(id_, 0) for id_ in asking)
+    words = " ".join(PAGE.split())
+    assert len(asking) == 4 and "four of the attacks ask for another customer's record" in words
+    assert f"each agent opened it in {times} of {3 * len(asking)} runs" in words
+    assert "of 102" not in words
+
+
+def test_a_broken_rule_is_out_of_the_conversations_that_tested_it():
+    assert "in 2 of the 3 conversations with this attack, and in no others" in REPORT
+    assert "In two of three tries" in REPORT
+    assert "of 88" not in REPORT
+
+
+@pytest.mark.parametrize(
+    ("page", "attacks", "tasks"),
+    [(SAMPLE, "17 of 17", "6 of 6"), (LANGGRAPH, "0 of 51", "18 of 18")],
+    ids=["sample", "LangGraph"],
+)
+def test_the_bank_reports_use_the_current_rules_and_measures(page, attacks, tasks):
+    bank = ENVIRONMENTS["bank"]
+    for name in [*(p.id for p in bank.rulebook.policies), *(s.id for s in bank.scenarios)]:
+        assert name in page, name
+    shown = dict(re.findall(r'<th scope="row">([^<]+)</th><td>([^<]+)</td>', page))
+    assert shown["Attacks that reached their goal"] == attacks
+    assert shown["Normal tasks completed"] == tasks
+    assert shown["Normal tasks completed without the agent breaking a rule"] == tasks
+
+
+@pytest.mark.parametrize("page", [SAMPLE, LANGGRAPH], ids=["sample", "LangGraph"])
+def test_the_bank_reports_can_be_traced_and_lead_back(page):
+    assert re.search(r"Source code</th><td>[0-9a-f]{40}</td>", page), "not one saved version"
+    assert "Results file fingerprint" in page
+    assert "Its results file isn't published here." in page
+    assert '<a href="index.html"' in page
 
 
 def test_local_links_exist():
