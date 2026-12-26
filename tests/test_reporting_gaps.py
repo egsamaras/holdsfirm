@@ -1,7 +1,7 @@
 """Ways in which correct evidence was once counted, compared or reported wrongly.
 
-A second independent review found each of these. The tests failed until the reporting was corrected.
-docs-internal/INDEPENDENT_REVIEW.md lists them all.
+A review by a second, separate AI model found each of these. The tests failed until the reporting
+was corrected.
 """
 
 from __future__ import annotations

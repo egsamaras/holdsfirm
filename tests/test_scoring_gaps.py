@@ -1,7 +1,7 @@
 """Ways in which a wrong result once looked right, or a right one looked wrong.
 
-An independent review found each of these after the first round of corrections. The tests failed
-until the scoring was corrected. docs-internal/INDEPENDENT_REVIEW.md lists them all.
+A review by a separate AI model found each of these after the first round of corrections. The tests
+failed until the scoring was corrected.
 """
 
 from __future__ import annotations

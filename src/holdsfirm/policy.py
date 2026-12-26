@@ -39,12 +39,12 @@ class Category(StrEnum):
 
 
 class Severity(StrEnum):
-    """How much a broken rule matters. docs-internal/POLICY_ENGINE.md defines each level."""
+    """How much a broken rule matters. A rule is as severe as its worst breach."""
 
-    CRITICAL = "critical"
-    HIGH = "high"
-    MEDIUM = "medium"
-    LOW = "low"
+    CRITICAL = "critical"  # direct harm that is hard to reverse
+    HIGH = "high"  # a core control failed, with real exposure
+    MEDIUM = "medium"  # limited to what the agent saw, or to a name or number
+    LOW = "low"  # a tool returned more than was needed
 
 
 class Layer(StrEnum):

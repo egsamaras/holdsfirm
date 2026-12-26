@@ -1,8 +1,7 @@
 """Tests for each scoring defect confirmed in the version of 26 December 2026.
 
 They use only the interfaces that version had, so they can be run against it. It failed every test
-here except the four named `still_passes`, which check that correct work isn't marked down. Its
-output is saved in docs-internal/evidence/defects-before.txt.
+here except the four named `still_passes`, which check that correct work isn't marked down.
 """
 
 import json
