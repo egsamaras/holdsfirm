@@ -10,10 +10,14 @@ PAGE = (ROOT / "docs/index.html").read_text()
 REPORT = (ROOT / "docs/rules-report.html").read_text()
 
 
-def test_unconnected_forms_are_disabled_and_the_page_says_so():
-    connected = "FORM_ADDRESS" not in PAGE.split("<header>")[1]
-    assert connected == ("Private preview" not in PAGE)
-    assert PAGE.count("disabled>") == (0 if connected else 2)
+def test_both_forms_are_connected():
+    forms = re.findall(r"<form .*?</form>", PAGE, re.S)
+    addresses = {re.search(r'action="(https://formspree\.io/f/\w{8})"', form)[1] for form in forms}
+    assert len(forms) == len(addresses) == 2
+    for form in forms:
+        assert 'method="post"' in form and 'name="_gotcha"' in form
+    assert "form-action https://formspree.io" in PAGE
+    assert "disabled" not in PAGE and "FORM_ADDRESS" not in PAGE
 
 
 def test_counts_match_the_suite():

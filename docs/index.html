@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action https:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action https://formspree.io">
 <title>Holdsfirm: test the rules behind your AI agent</title>
 <meta name="description" content="List your business rules, and see whether your AI agent keeps them and whether its tools would stop it if it didn't.">
 <style>
@@ -28,7 +28,6 @@ a:hover{color:var(--teal-dark)}
 :focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 .soft{color:var(--soft)}
 
-.preview{background:#ffe9a8;padding:.6rem 1.25rem;text-align:center;font-weight:600}
 header{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;align-items:baseline;padding-block:1.25rem}
 .brand{font:700 1.35rem var(--cond);margin-right:auto}
 header a{padding-block:.35rem}
@@ -39,7 +38,6 @@ header a{padding-block:.35rem}
 .button{display:inline-block;background:var(--teal);color:#fff;font:600 1.05rem var(--body);
   padding:.75rem 1.3rem;border:0;border-radius:4px;text-decoration:none;cursor:pointer}
 .button:hover{background:var(--teal-dark);color:#fff}
-.button:disabled{background:#6b7f86;cursor:not-allowed}
 
 figure{margin:0;min-width:0}
 .book{background:var(--sheet);border:1px solid var(--rule);border-radius:6px;
@@ -78,6 +76,7 @@ tbody th{font-weight:400}
 label{display:block;font-weight:600;margin-top:1rem}
 .optional{font-weight:400;color:var(--soft)}
 input,textarea{width:100%;font:16px/1.4 var(--body);color:var(--ink);background:#fff;border:1px solid #6f8791;border-radius:4px;padding:.65rem .75rem;margin-top:.3rem}
+.trap{display:none}
 form .button{margin-top:1.25rem}
 pre{background:var(--ink);color:#eaf1ef;padding:.9rem 1rem;border-radius:4px;overflow-x:auto;font:14px/1.5 var(--mono)}
 footer{border-top:1px solid var(--rule);padding-block:2rem 3rem;color:var(--soft);font-size:.95rem}
@@ -91,9 +90,6 @@ footer{border-top:1px solid var(--rule);padding-block:2rem 3rem;color:var(--soft
 </style>
 </head>
 <body>
-<!-- Before publishing: replace FORM_ADDRESS in both forms, enable both buttons, delete this banner. -->
-<p class="preview" style="margin:0;max-width:none">Private preview. The sign-up forms aren't connected yet.</p>
-
 <div class="wrap">
 <header>
   <span class="brand">Holdsfirm</span>
@@ -250,34 +246,36 @@ max_total = { amount = 50 }</code></pre>
 <section>
   <h2>Tell us</h2>
   <div class="forms">
-    <form class="card" id="early-access" action="FORM_ADDRESS" method="post">
+    <form class="card" id="early-access" action="https://formspree.io/f/xpprklyo" method="post">
       <h3>Ask for early access</h3>
       <p>Tests for your own tools and rules, at $499 a month. You pay nothing now, and asking doesn't commit
       you.</p>
       <input type="hidden" name="request" value="early access">
+      <input class="trap" name="_gotcha" tabindex="-1" autocomplete="off" aria-hidden="true">
       <label for="ea-email">Work email</label>
       <input id="ea-email" name="email" type="email" autocomplete="email" required>
       <label for="ea-company">Company</label>
       <input id="ea-company" name="company" autocomplete="organization" required>
       <label for="ea-agent">What does your agent do, and which rule worries you most? <span class="optional">(optional)</span></label>
       <textarea id="ea-agent" name="agent" rows="3"></textarea>
-      <button class="button" disabled>Ask for early access</button>
+      <button class="button">Ask for early access</button>
     </form>
-    <form class="card" id="ran-it" action="FORM_ADDRESS" method="post">
+    <form class="card" id="ran-it" action="https://formspree.io/f/xvkrdqwl" method="post">
       <h3>I've run the free version</h3>
       <p>Nothing is counted automatically, so this is how we learn whether it's useful.</p>
       <input type="hidden" name="request" value="ran it">
+      <input class="trap" name="_gotcha" tabindex="-1" autocomplete="off" aria-hidden="true">
       <label for="ri-team">Team or company</label>
       <input id="ri-team" name="company" autocomplete="organization" required>
       <label for="ri-note">What did you find, or what got in the way? <span class="optional">(optional)</span></label>
       <textarea id="ri-note" name="note" rows="3"></textarea>
       <label for="ri-email">Email, if you'd like a reply <span class="optional">(optional)</span></label>
       <input id="ri-email" name="email" type="email" autocomplete="email">
-      <button class="button" disabled>Send</button>
+      <button class="button">Send</button>
     </form>
   </div>
-  <p class="soft">We use what you send only to reply to you and to count interested teams. A form
-  service stores it for us. To have it deleted, send the form again and say so.</p>
+  <p class="soft">We use what you send only to reply to you and to count interested teams. Formspree,
+  a form service, stores it for us. To have it deleted, send the form again and say so.</p>
 </section>
 </main>
 
