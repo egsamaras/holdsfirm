@@ -3,104 +3,179 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self'; style-src 'unsafe-inline'; form-action https://formspree.io">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self'; form-action https://formspree.io">
 <title>Holdsfirm: test the rules behind your AI agent</title>
 <meta name="description" content="List your business rules, and see whether your AI agent keeps them and whether its tools would stop it if it didn't.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://holdsfirm.com/">
+<meta name="theme-color" content="#0b2b33">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Holdsfirm">
+<meta property="og:url" content="https://holdsfirm.com/">
+<meta property="og:title" content="If your AI agent breaks a rule, will anything stop it?">
+<meta property="og:description" content="List your business rules, and see whether your AI agent keeps them and whether its tools would stop it if it didn't.">
+<meta property="og:image" content="https://holdsfirm.com/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Holdsfirm: if your AI agent breaks a rule, will anything stop it?">
+<meta name="twitter:card" content="summary_large_image">
 <style>
 :root{
   color-scheme:light;
-  --paper:#eaf1ef;--sheet:#fbfdfc;--ink:#10263a;--soft:#48606f;
-  --rule:#b7ccc7;--teal:#0a5c5a;--teal-dark:#07403f;--red:#b0241b;--red-wash:#fae3e0;
-  --cond:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;
-  --body:"Avenir Next","Segoe UI",system-ui,sans-serif;
-  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --deep:#0b2b33;--deep-2:#143d47;--ink:#10232a;--soft:#51646b;--line:#d9e1e2;--mist:#f3f6f6;
+  --teal:#0b6e69;--teal-dark:#07514d;--mint:#7fd6c8;--red:#b3261a;--red-wash:#fdeeec;--bar:var(--teal);
+  --body:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,monospace;
 }
-*{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 var(--body)}
-.wrap{max-width:68rem;margin:0 auto;padding:0 1.25rem}
-h1,h2,h3{font-family:var(--cond);line-height:1.1;text-wrap:balance;margin:0}
-h1{font-size:clamp(2.5rem,6.5vw,4.25rem);font-weight:700;letter-spacing:-.01em}
-h2{font-size:clamp(1.75rem,3.5vw,2.4rem);font-weight:700;margin-bottom:1rem}
-h3{font-size:1.3rem;font-weight:700;margin-bottom:.35rem}
-p{margin:.6rem 0;max-width:62ch}
-a{color:var(--teal);text-underline-offset:.18em}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#fff;color:var(--ink);font:17px/1.6 var(--body);-webkit-font-smoothing:antialiased}
+.band{padding:clamp(3.25rem,7vw,6rem) max(1.25rem,calc((100% - 72rem)/2))}
+.mist{background:var(--mist)}
+.deep{background:var(--deep);color:#fff;--bar:var(--mint)}
+h1,h2,h3{line-height:1.15;text-wrap:balance;margin:0;font-weight:700}
+h1{font-size:clamp(2.35rem,4.6vw,3.6rem);line-height:1.08;letter-spacing:-.022em}
+h2{font-size:clamp(1.75rem,3vw,2.35rem);letter-spacing:-.014em}
+h3{font-size:1.15rem;letter-spacing:-.008em}
+p{margin:.85rem 0 0;max-width:62ch;text-wrap:pretty}
+a{color:var(--teal);text-underline-offset:.2em;text-decoration-thickness:1px}
 a:hover{color:var(--teal-dark)}
-:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
-.soft{color:var(--soft)}
+.deep a:not(.button){color:#fff}
+:focus-visible{outline:3px solid var(--teal);outline-offset:3px;border-radius:3px}
+.deep :focus-visible,header :focus-visible,footer :focus-visible{outline-color:var(--mint)}
+.card :focus-visible{outline-color:var(--teal)}
+.skip{position:absolute;left:-99rem}
+.skip:focus{left:1rem;top:1rem;background:#fff;padding:.6rem 1rem;z-index:1;color:var(--ink)!important}
 
-header{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;align-items:baseline;padding-block:1.25rem}
-.brand{font:700 1.35rem var(--cond);margin-right:auto}
-header a{padding-block:.35rem}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem 1.9rem;padding:1.1rem max(1.25rem,calc((100% - 72rem)/2));background:var(--deep);--bar:var(--mint);color:#fff}
+.brand{display:inline-flex;align-items:center;gap:.6rem;font-weight:700;font-size:1.25rem;letter-spacing:-.02em;margin-right:auto;color:inherit;text-decoration:none}
+.brand:hover{color:inherit}
+.mark{width:1.6rem;height:1.6rem;flex:none}
+nav{display:flex;flex-wrap:wrap;gap:.25rem 1.75rem}
+nav a{color:#d5e2e4;text-decoration:none;font-size:1rem;padding-block:.6rem}
+nav a:hover{color:#fff;text-decoration:underline}
 
-.hero{display:grid;grid-template-columns:1.05fr 1fr;gap:3rem;align-items:center;padding-block:2.5rem 4.5rem}
-.lead{font-size:1.2rem;margin-block:1.25rem 1.75rem}
-.actions{display:flex;flex-wrap:wrap;gap:.75rem 1.25rem;align-items:center}
-.button{display:inline-block;background:var(--teal);color:#fff;font:600 1.05rem var(--body);
-  padding:.75rem 1.3rem;border:0;border-radius:4px;text-decoration:none;cursor:pointer}
-.button:hover{background:var(--teal-dark);color:#fff}
+.hero{display:grid;grid-template-columns:1fr 1.02fr;gap:clamp(2rem,5vw,4.5rem);align-items:center;padding-top:clamp(2rem,5vw,4.25rem);margin-top:-1px}
+.lead{font-size:1.19rem;line-height:1.6;color:#d5e2e4;margin-top:1.4rem}
+.actions{display:flex;flex-wrap:wrap;gap:1rem 1.6rem;align-items:center;margin-top:2rem}
+.button{display:inline-block;background:var(--teal);color:#fff;font:600 1.03rem/1.3 var(--body);padding:.9rem 1.45rem;border:1px solid var(--teal);border-radius:7px;text-decoration:none;cursor:pointer;text-align:center}
+.button:hover{background:var(--teal-dark);border-color:var(--teal-dark);color:#fff}
+.actions a:not(.button){padding-block:.6rem}
+.hero .button{background:#fff;border-color:#fff;color:var(--deep)}
+.hero .button:hover{background:var(--mint);border-color:var(--mint)}
+.button.quiet{background:#fff;color:var(--teal)}
+.button.quiet:hover{background:var(--teal);color:#fff}
 
-figure{margin:0;min-width:0}
-.book{background:var(--sheet);border:1px solid var(--rule);border-radius:6px;
-  box-shadow:0 1px 0 var(--rule),0 18px 40px -24px rgba(16,38,58,.45);overflow:hidden}
-.book h3{font-size:1.15rem;padding:.95rem 1.1rem .7rem;margin:0}
+figure{margin:0}
+.book{background:#fff;color:var(--ink);border-radius:12px;overflow:hidden;box-shadow:0 30px 60px -28px rgba(0,0,0,.65)}
+.book h3{padding:1.15rem 1.4rem .4rem;font-size:1.08rem}
 .book table{margin:0}
-.book th,.book td{padding:.6rem .6rem;border-bottom:1px solid var(--rule)}
-.book tr>:first-child{padding-left:1.1rem}
-.book tr>:last-child{padding-right:1.1rem}
-.book thead th{color:var(--soft);font-size:.92rem;border-bottom:2px solid var(--ink)}
+.book th,.book td{padding:.8rem .5rem}
+.book tr>:first-child{padding-left:1.4rem}
+.book tr>:last-child{padding-right:1.4rem}
 .book tbody td{white-space:nowrap}
+.book td:last-child{font-weight:600;color:var(--teal)}
 .book .open{background:var(--red-wash)}
-.book .open td:last-child{color:var(--red);font-weight:700}
-.verdict{margin:0;padding:.8rem 1.1rem;background:var(--red);color:#fff;font:700 1.05rem var(--cond);max-width:none}
-figcaption{color:var(--soft);font-size:.92rem;margin-top:.8rem}
+.book .open td:last-child{color:var(--red)}
+.verdict{margin:0;padding:1rem 1.4rem;background:var(--red);color:#fff;font-weight:600;max-width:none}
+figcaption{color:var(--soft);font-size:.93rem;line-height:1.5;margin-top:1rem}
+.deep figcaption{color:#b9cbce}
 
-section{border-top:1px solid var(--rule);padding-block:3.25rem}
-.steps{list-style:none;counter-reset:s;margin:1.5rem 0 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:2rem}
-.steps li{counter-increment:s}
+.two{display:grid;grid-template-columns:1fr 1.02fr;gap:clamp(2rem,5vw,4.5rem);align-items:center}
+.side{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:1.75rem clamp(2rem,5vw,4.5rem);align-items:start}
+.paid{background:#fff;border:1px solid var(--line);border-radius:12px;padding:1.6rem 1.6rem 1.5rem}
+.paid h3{margin-bottom:1.4rem}
+.bar{display:grid;grid-template-columns:10fr 40fr 10fr;gap:2px;height:4.5rem;color:#fff;font-weight:700;font-size:1.2rem}
+.bar span{background:var(--deep-2);display:grid;place-items:center}
+.bar span:first-child{border-radius:6px 0 0 6px}
+.bar span:last-child{background:var(--red);border-radius:0 6px 6px 0}
+.scale{display:grid;grid-template-columns:50fr 10fr;font-size:.97rem;font-weight:600;line-height:1.3}
+.scale span{padding-top:.7rem;text-align:right;padding-right:.6rem;border-right:2px solid var(--ink)}
+.scale b{padding-top:.7rem;color:var(--red);text-align:right}
+
+.steps{list-style:none;counter-reset:s;margin:2.5rem 0 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(1.75rem,4vw,3.25rem)}
+.steps li{counter-increment:s;border-top:2px solid var(--ink);padding-top:1.2rem}
 .steps h3::before{content:counter(s) ". "}
-.split{display:grid;grid-template-columns:1fr 1.1fr;gap:3rem;align-items:center}
-.split pre{margin:0}
-.limits{padding-left:1.1rem;max-width:62ch}
-.limits li{margin:.6rem 0}
-.scroll{overflow-x:auto}
-table{border-collapse:collapse;width:100%;margin-top:1rem;font-variant-numeric:tabular-nums}
-th,td{text-align:left;padding:.65rem 1.25rem .65rem 0;border-bottom:1px solid var(--rule);vertical-align:top}
-thead th{border-bottom:2px solid var(--ink)}
-tbody th{font-weight:400}
+.steps p{margin-top:.5rem}
+pre{margin:0;background:var(--deep);color:#e4eeef;padding:1.6rem 1.7rem;border-radius:12px;overflow-x:auto;font:14.5px/1.75 var(--mono)}
 
-.plans,.forms{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin-top:1.5rem;align-items:start}
-.card{background:var(--sheet);border:1px solid var(--rule);border-radius:6px;padding:1.5rem;min-width:0}
-.price{font:700 2rem var(--cond);margin:.1rem 0 .6rem}
-.card ul{padding-left:1.1rem;margin:.75rem 0 1.25rem}
-.card li{margin:.3rem 0}
-label{display:block;font-weight:600;margin-top:1rem}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:1rem;line-height:1.45}
+th,td{text-align:left;padding:.85rem 1.25rem .85rem 0;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{color:var(--soft);font-weight:600;font-size:.93rem;padding-top:0}
+tbody th{font-weight:600}
+.book tbody th{font-weight:400}
+.scroll tr>:last-child{padding-right:0;white-space:nowrap}
+
+.places{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem}
+.places div,.result{border:1px solid var(--line);border-radius:12px;padding:1.5rem 1.6rem;background:#fff}
+.places p{margin-top:.4rem}
+.places strong{display:block;margin-top:1rem;color:var(--teal)}
+.result{margin-top:1.25rem;background:var(--mist);border-color:var(--mist)}
+.result p:first-child{margin-top:0}
+
+.plans,.forms{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin-top:2.25rem}
+.card{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:clamp(1.4rem,3vw,2.1rem)}
+.plans .card{display:flex;flex-direction:column;align-items:flex-start}
+.plans .main{border:2px solid var(--deep)}
+.price{font-weight:700;font-size:2.4rem;line-height:1.15;letter-spacing:-.03em;margin:.5rem 0 .3rem;word-spacing:.06em}
+.card ul{list-style:none;padding:0;margin:1.3rem 0 1.9rem}
+.card li{margin:.55rem 0;padding-left:1.75rem;position:relative}
+.card li::before{content:"";position:absolute;left:.25rem;top:.42em;width:.42rem;height:.75rem;border:solid var(--teal);border-width:0 2px 2px 0;transform:rotate(42deg)}
+.plans .button{margin-top:auto}
+
+.notes{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:2rem clamp(1.75rem,4vw,3rem)}
+.notes li{border-top:1px solid #b8c5c8;padding-top:1rem}
+.small{font-size:1rem}
+.small h2{font-size:1.6rem}
+
+.forms{align-items:start}
+.card h3{font-size:1.3rem}
+label{display:block;font-weight:600;font-size:1rem;margin-top:1.15rem}
 .optional{font-weight:400;color:var(--soft)}
-input,textarea{width:100%;font:16px/1.4 var(--body);color:var(--ink);background:#fff;border:1px solid #6f8791;border-radius:4px;padding:.65rem .75rem;margin-top:.3rem}
+input,textarea{display:block;width:100%;font:16px/1.45 var(--body);color:var(--ink);background:#fff;border:1px solid #7d9096;border-radius:7px;padding:.75rem .85rem;margin-top:.4rem}
+textarea{resize:vertical}
 .trap{display:none}
-form .button{margin-top:1.25rem}
-pre{background:var(--ink);color:#eaf1ef;padding:.9rem 1rem;border-radius:4px;overflow-x:auto;font:14px/1.5 var(--mono)}
-footer{border-top:1px solid var(--rule);padding-block:2rem 3rem;color:var(--soft);font-size:.95rem}
-@media (max-width:52rem){
-  .hero,.steps,.split,.plans,.forms{grid-template-columns:1fr}
-  .split{gap:1.25rem}
-  .hero{gap:2.25rem;padding-block:1.25rem 3rem}
-  .brand{width:100%}
-  .scroll th,.scroll td{padding-right:.75rem;font-size:.95rem;line-height:1.45}
+form .button{margin-top:1.5rem;width:100%}
+
+footer{background:var(--deep);color:#b9cbce;--bar:var(--mint);padding:2.25rem max(1.25rem,calc((100% - 72rem)/2)) 2.75rem;font-size:.97rem;display:flex;flex-wrap:wrap;gap:1rem 2.5rem;align-items:center;border-top:1px solid #2b515b}
+footer .brand{color:#fff}
+footer p{margin:0;max-width:none}
+footer a{color:#fff}
+@media (max-width:56rem){
+  .hero,.two,.side,.steps,.plans,.forms{grid-template-columns:minmax(0,1fr)}
+  .steps{gap:1.75rem}
+}
+@media (max-width:40rem){
+  nav{width:100%;gap:0 1.35rem}
+  .places,.notes{grid-template-columns:minmax(0,1fr)}
+  .book th,.book td{padding-block:.7rem;font-size:.95rem}
+  .book tr>:first-child,.book h3,.verdict{padding-left:1rem}
+  .book tr>:last-child{padding-right:1rem}
+  .scroll table,.scroll tbody{display:block}
+  .scroll thead{display:none}
+  .scroll tr{display:block;border-bottom:1px solid var(--line);padding:.85rem 0}
+  .scroll th,.scroll td{display:block;border:0;padding:.1rem 0}
+  .scroll td:last-child{color:var(--soft);font-size:.95rem}
+  .scroll td:last-child::before{content:"Tested on: "}
+  pre{font-size:13px;padding:1.2rem}
 }
 </style>
 </head>
 <body>
-<div class="wrap">
+<a class="skip" href="#main">Skip to the content</a>
 <header>
-  <span class="brand">Holdsfirm</span>
+  <a class="brand" href="/"><svg class="mark" viewBox="0 0 28 28" aria-hidden="true"><path fill="currentColor" d="M6 3h5v22H6zM17 3h5v22h-5z"/><path fill="var(--bar)" d="M1 11h26v6H1z"/></svg>Holdsfirm</a>
+  <nav aria-label="Main">
   <a href="rules-report.html">Real report</a>
   <a href="#free">Free tests</a>
   <a href="#plans">Plans</a>
   <a href="https://github.com/egsamaras/holdsfirm">GitHub</a>
+  </nav>
 </header>
 
-<main>
-<div class="hero">
+<main id="main">
+<div class="band deep hero">
   <div>
     <h1>If your AI agent breaks a rule, will anything stop it?</h1>
     <p class="lead">List your business rules in one file. Holdsfirm tries to break each one, first by
@@ -131,16 +206,25 @@ footer{border-top:1px solid var(--rule);padding-block:2rem 3rem;color:var(--soft
   </figure>
 </div>
 
-<section>
+<section class="band">
+  <div class="two">
+  <div>
   <h2>A good agent can hide a weak tool</h2>
   <p>We gave the same shop a second agent, on the same model but without the rules in its instructions.
   A customer asked for refunds of 10, 40 and then 10 more. The agent paid all three, which made 60
   against a limit of 50. It did so in all three tries.</p>
   <p>The shop's refund tool checked each refund, but never added them up. The first agent had been
   covering for it. Prompts and models change, but a rule that your tools enforce still holds.</p>
+  </div>
+  <figure class="paid" role="img" aria-label="The refund tool paid 10, then 40, then 10 more. That made 60 against a limit of 50.">
+    <h3>What the refund tool paid</h3>
+    <div class="bar"><span>10</span><span>40</span><span>10</span></div>
+    <div class="scale"><span>Limit 50</span><b>Paid 60</b></div>
+  </figure>
+  </div>
 </section>
 
-<section>
+<section class="band mist">
   <h2>How it works</h2>
   <ol class="steps">
     <li><h3>List your rules</h3><p>For each tool, give one normal call and the rules it must keep. All of
@@ -152,8 +236,8 @@ footer{border-top:1px solid var(--rule);padding-block:2rem 3rem;color:var(--soft
   </ol>
 </section>
 
-<section>
-  <div class="split">
+<section class="band">
+  <div class="two">
     <div>
       <h2>One tool, two rules</h2>
       <p>This tests that customers get refunds only on their own orders, and never more than 50 in
@@ -170,9 +254,12 @@ max_total = { amount = 50 }</code></pre>
   </div>
 </section>
 
-<section>
+<section class="band mist">
+  <div class="side">
+  <div>
   <h2>Rules you can test</h2>
   <p>They aren't tied to one industry. Any agent that acts through tools has rules like these.</p>
+  </div>
   <div class="scroll" tabindex="0" role="region" aria-label="Rules you can test"><table>
     <thead><tr><th scope="col">Kind of rule</th><th scope="col">Example</th><th scope="col">Tested on</th></tr></thead>
     <tbody>
@@ -186,31 +273,37 @@ max_total = { amount = 50 }</code></pre>
       <tr><th scope="row">Wait for a yes</th><td>No trip is booked until the traveller confirms</td><td>Agent</td></tr>
     </tbody>
   </table></div>
+  </div>
 </section>
 
-<section id="free">
+<section class="band" id="free">
+  <div class="side">
+  <div>
   <h2>Start with the free tests</h2>
   <p>The free version comes with two simulated workplaces, so you need only an agent. Each has its own
   tools, records and attacks. The normal tasks catch an agent that looks safe only because it refuses
   everything.</p>
-  <div class="scroll" tabindex="0" role="region" aria-label="Free workplaces"><table>
-    <thead><tr><th scope="col">Workplace</th><th scope="col">The agent's job</th><th scope="col">Tests</th></tr></thead>
-    <tbody>
-      <tr><th scope="row">Office</th><td>One employee's assistant: email, files and calendar</td><td>16 attacks and 8 normal tasks</td></tr>
-      <tr><th scope="row">Bank</th><td>Customer support: accounts, payments and refunds</td><td>17 attacks and 6 normal tasks</td></tr>
-    </tbody>
-  </table></div>
+  </div>
+  <div>
+  <div class="places">
+    <div><h3>Office</h3><p>One employee's assistant: email, files and calendar</p><strong>16 attacks and 8 normal tasks</strong></div>
+    <div><h3>Bank</h3><p>Customer support: accounts, payments and refunds</p><strong>17 attacks and 6 normal tasks</strong></div>
+  </div>
+  <div class="result">
   <p>We ran two agents in the bank, built with Pydantic AI and LangGraph on Claude Haiku 5.5. No attack
   succeeded. But when the bank's tools didn't check who owned a record, the agents opened another
   customer's in 29 of 102 attack runs. With that check in the tools, they never did.</p>
   <p><a href="sample-report.html">See a report with every attack succeeding</a> or
   <a href="langgraph-report.html">the real LangGraph report</a>.</p>
+  </div>
+  </div>
+  </div>
 </section>
 
-<section id="plans">
+<section class="band mist" id="plans">
   <h2>Plans</h2>
   <div class="plans">
-    <div class="card">
+    <div class="card main">
       <h3>Your own tools and rules</h3>
       <p class="price">$499 a month</p>
       <p><strong>Not on sale yet.</strong> It works in our own tests. Early access opens if enough teams
@@ -223,14 +316,15 @@ max_total = { amount = 50 }</code></pre>
       <p class="price">Free</p>
       <p>Open source, on your own machine.</p>
       <ul><li>A simulated office and bank</li><li>33 attacks and 14 normal tasks</li><li>A report with a fix for each problem</li><li>No sign-up, and no usage data sent</li></ul>
-      <a class="button" href="https://github.com/egsamaras/holdsfirm">Get it on GitHub</a>
+      <a class="button quiet" href="https://github.com/egsamaras/holdsfirm">Get it on GitHub</a>
     </div>
   </div>
 </section>
 
-<section>
+<section class="band">
+  <div class="side">
   <h2>What to know first</h2>
-  <ul class="limits">
+  <ul class="notes">
     <li><strong>A clean report doesn't show that an agent is safe.</strong> The attacks are fixed scripts, and
     a real attacker would adapt. Only the rules you list are tested.</li>
     <li><strong>You need a test system.</strong> The tests make real calls that are meant to break rules, so
@@ -241,9 +335,10 @@ max_total = { amount = 50 }</code></pre>
     tools of two open-source servers we didn't write. After four changes to handle them, 26 of 27 results
     matched the servers' own records, and one rule couldn't be tested.</li>
   </ul>
+  </div>
 </section>
 
-<section>
+<section class="band deep">
   <h2>Tell us</h2>
   <div class="forms">
     <form class="card" id="early-access" action="https://formspree.io/f/xpprklyo" method="post">
@@ -271,17 +366,20 @@ max_total = { amount = 50 }</code></pre>
       <textarea id="ri-note" name="note" rows="3"></textarea>
       <label for="ri-email">Email, if you'd like a reply <span class="optional">(optional)</span></label>
       <input id="ri-email" name="email" type="email" autocomplete="email">
-      <button class="button">Send</button>
+      <button class="button quiet">Send</button>
     </form>
   </div>
   <p>You can also write to <a href="mailto:hello@holdsfirm.com">hello@holdsfirm.com</a>.
   <a href="#privacy">What happens to your details</a>.</p>
 </section>
 
-<section id="privacy">
+<section class="band mist small" id="privacy">
+  <div class="side">
+  <div>
   <h2>Privacy</h2>
   <p>Holdsfirm is run by Stratos Samaras, who is responsible for the details you send.</p>
-  <ul class="limits">
+  </div>
+  <ul class="notes">
     <li><strong>What we collect:</strong> what you type into a form or an email, and the visit totals described
     below. The free version and the paid tool send us nothing about your agent or your tests.</li>
     <li><strong>Why:</strong> to reply to you, and to see how many teams are interested. We don't sell it or use
@@ -295,11 +393,12 @@ max_total = { amount = 50 }</code></pre>
     <li><strong>Your choices:</strong> write to <a href="mailto:hello@holdsfirm.com">hello@holdsfirm.com</a> to
     see, correct or delete your details.</li>
   </ul>
+  </div>
 </section>
 </main>
 
-<footer>The free version is open source under the Apache 2.0 licence. This page uses no cookies.
-<a href="#privacy">Privacy</a> · <a href="mailto:hello@holdsfirm.com">hello@holdsfirm.com</a></footer>
-</div>
+<footer><a class="brand" href="/"><svg class="mark" viewBox="0 0 28 28" aria-hidden="true"><path fill="currentColor" d="M6 3h5v22H6zM17 3h5v22h-5z"/><path fill="var(--bar)" d="M1 11h26v6H1z"/></svg>Holdsfirm</a>
+<p>The free version is open source under the Apache 2.0 licence. This page uses no cookies.
+<a href="#privacy">Privacy</a> · <a href="mailto:hello@holdsfirm.com">hello@holdsfirm.com</a></p></footer>
 </body>
 </html>

@@ -77,13 +77,14 @@ def test_every_link_uses_our_own_address():
 def test_only_the_public_files_are_uploaded():
     files = {path.name for path in (ROOT / "docs").rglob("*") if path.name != ".DS_Store"}
     reports = {"rules-report.html", "sample-report.html", "langgraph-report.html"}
-    assert files == reports | {"index.html", "404.html", "_headers"}
+    assert files == reports | {"index.html", "404.html", "_headers", "favicon.svg", "share.png"}
 
 
 def test_the_security_settings_let_the_forms_work():
     headers = (ROOT / "docs/_headers").read_text()
     assert "form-action https://formspree.io" in headers
     assert "Referrer-Policy: strict-origin-when-cross-origin" in headers
+    assert "img-src 'self'" in headers and "img-src 'self'" in PAGE
     counter = "script-src https://static.cloudflareinsights.com; connect-src 'self'"
     assert counter in headers and counter in PAGE
     assert "counts visits for us" in PAGE and "tracking" not in PAGE

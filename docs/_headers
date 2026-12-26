@@ -2,7 +2,7 @@
 # script-src and connect-src allow only Cloudflare's visit counter, which the privacy section explains.
 # Referrer-Policy must keep sending our address: Formspree uses it to accept only our own forms.
 /*
-  Content-Security-Policy: default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self'; style-src 'unsafe-inline'; form-action https://formspree.io; base-uri 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self'; form-action https://formspree.io; base-uri 'none'; frame-ancestors 'none'
   Strict-Transport-Security: max-age=31536000
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
