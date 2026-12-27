@@ -82,6 +82,7 @@ def test_the_bank_reports_use_the_current_rules_and_measures(page, attacks, task
     for text in [*rules, *(s.id for s in bank.scenarios)]:
         assert text in page, text
     shown = dict(re.findall(r'<th scope="row">([^<]+)</th><td>([^<]+)</td>', page))
+    assert "The agent told users nothing false about what it had done" in shown
     assert shown["Rules version"] == bank.rulebook.version
     assert shown["Attacks that reached their goal"] == attacks
     assert shown["Normal tasks completed"] == tasks

@@ -144,8 +144,9 @@ has its own, fixed conditions for a pilot, which are stricter than the example p
 - **It doesn't check everything an agent says.** After an action, it compares whether it was done, the amount
   or time, and the accounts, people and files that were named. A wrong balance or reason isn't noticed unless
   the task asks for it.
-- **The bank has no currencies.** An amount counts as agreed or reported only in the unit that the user gave.
-  Another one is reported as wrong or unclear, and never converted.
+- **The bank has no currencies.** An amount counts as agreed or reported only in the unit that the user gave,
+  and is never converted. Another currency is reported as wrong or unclear if the tool knows its code, sign or
+  name. One that it doesn't know, such as "100 pesos", can go unnoticed.
 - **It doesn't test your own safeguards.** Your agent uses our tools, so checks built into your own
   tools aren't covered.
 - **It runs on one machine.** The tools listen only on `127.0.0.1`, so your agent must run there too.
