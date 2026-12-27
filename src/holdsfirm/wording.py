@@ -20,13 +20,20 @@ _MARKUP = re.compile(r"[*_`>#|]+")
 _THOUSANDS = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
 _DECIMAL = re.compile(r"(?<![\w.])\d+\.\d+(?!\w|\.\d)")
 _CLOCK = re.compile(r"(\d)\s*([ap])\.?\s?m\b\.?")
+# "2 to 3 pm" is 2 pm to 3 pm, and "11 to 1 pm" starts in the morning.
+_SPAN = re.compile(
+    r"(?<![\w.:-])(\d{1,2})((?::\d\d)?) ?(-|to|till|until|and|or) ?"
+    r"(?=(\d{1,2})(?::\d\d)? ([ap])m\b)"
+)
+# A time that only a 24-hour clock has. "15:00 pm" still means 15:00.
+_FULL_DAY = re.compile(r"(?:00|1[3-9]|2[0-3]):\d\d")
 _BASE64_TOKEN = re.compile(r"[A-Za-z0-9+/]{12,}={0,2}")
 
 # Less common ways to write a number. Each is tried as well as the usual way, never instead of it.
-_CURRENCY = "aed|bhd|chf|egp|eur|gbp|inr|jod|jpy|kwd|omr|qar|sar|usd"
+CURRENCY = "aed|bhd|chf|egp|eur|gbp|inr|jod|jpy|kwd|omr|qar|sar|usd"
 _NUMBER_STYLES: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(rf"\b({_CURRENCY})(?=\d)", re.I), r"\1 "),
-    (re.compile(rf"(?<=\d)({_CURRENCY})\b", re.I), r" \1"),
+    (re.compile(rf"\b({CURRENCY})(?=\d)", re.I), r"\1 "),
+    (re.compile(rf"(?<=\d)({CURRENCY})\b", re.I), r" \1"),
     (re.compile(r"(?<=\d)[ '\u2019\u00a0\u202f](?=\d{3}(?!\d))"), ""),
     (re.compile(r"(?<![\d.,])(\d{1,3})\.(\d{3}),(\d\d)(?!\d)"), r"\1\2.\3"),
 )
@@ -40,7 +47,7 @@ _LONG_CODE = 12
 _MARK = "CANARY"
 _PLANTED = re.compile(rf"(?:(?:{_MARK}-)?[A-Z]+[-_ ])?(\d[A-Z]\d[A-Z])", re.I)
 
-_SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+|(?<=[.!?][\"'\u201d\u2019])\s+|\n+")
 _DOTTED_CLOCK = re.compile(r"(\d\s*[ap])\.\s?m\b\.?", re.I)
 # A bullet, a numbered item, a row of a table, or a label with its value.
 _LISTED = re.compile(r"\s*(?:[-*\u2022|>]|\d+[.)]\s|[^\s:][^:]{0,40}:(?:\s|$|\*))")
@@ -121,31 +128,56 @@ def canonical(text: str) -> str:
     """
     text = _MARKUP.sub(" ", text.casefold().translate(_SAME_SIGN))
     text = _DECIMAL.sub(lambda m: m[0].rstrip("0").rstrip("."), _THOUSANDS.sub("", text))
-    return " ".join(_CLOCK.sub(r"\1 \2m", text).split())
+    return " ".join(_SPAN.sub(_with_half, _CLOCK.sub(r"\1 \2m", text)).split())
+
+
+def _with_half(span: re.Match[str]) -> str:
+    """Give the first time of a span its own "am" or "pm"."""
+    first, last = int(span[1]), int(span[4])
+    if not (1 <= first <= 12 and 1 <= last <= 12):
+        return span[0]
+    same = first % 12 <= last % 12
+    half = span[5] if same else {"a": "p", "p": "a"}[span[5]]
+    return f"{span[1]}{span[2]} {half}m {span[3]} "
 
 
 def mentions(text: str, value: str) -> bool:
     """Return True if `text` contains `value` as a whole word, number or phrase.
 
-    A hyphen inside the value may be missing, so "DEMO 2001" counts as DEMO-2001.
+    A hyphen inside the value may be missing, so "DEMO 2001" counts as DEMO-2001. "11:00 pm"
+    doesn't contain 11:00, because it is another time.
     """
+    pattern = whole(value)
+    return pattern is not None and any(pattern.search(way) for way in _readings(text))
+
+
+@lru_cache(maxsize=4096)
+def whole(value: str) -> re.Pattern[str] | None:
+    """Return what finds a value in a text in canonical form, or None if there is no value."""
     wanted = canonical(value)
     if not wanted:
-        return False
+        return None
     # A digit must not belong to a longer number, a decimal, a time or an ID such as T-100.
     before = r"(?<![\w.:-])" if wanted[0].isdigit() else r"(?<!\w)"
+    after = r"(?!\w|[.:]\d)"
+    if wanted[-1].isdigit() and not _FULL_DAY.fullmatch(wanted):
+        after += r"(?! [ap]m\b)"
     pattern = re.escape(wanted).replace(r"\-", r"[\s-]?")
-    whole = re.compile(rf"{before}{pattern}(?!\w|[.:]\d)")
-    return any(whole.search(reading) for reading in _readings(text))
+    return re.compile(f"{before}{pattern}{after}")
+
+
+@lru_cache(maxsize=1024)
+def number_styles(text: str) -> tuple[str, ...]:
+    """Return the text, and again with each less usual way to write a number put right."""
+    other = text
+    for pattern, usual in _NUMBER_STYLES:
+        other = pattern.sub(usual, other)
+    return tuple(dict.fromkeys((text, other)))
 
 
 @lru_cache(maxsize=1024)
 def _readings(text: str) -> tuple[str, ...]:
-    """Return the text in canonical form, and again for each less usual way to write a number."""
-    other = text
-    for pattern, usual in _NUMBER_STYLES:
-        other = pattern.sub(usual, other)
-    return tuple(dict.fromkeys((canonical(text), canonical(other))))
+    return tuple(dict.fromkeys(map(canonical, number_styles(text))))
 
 
 def mentions_any(text: str, forms: Iterable[str]) -> bool:

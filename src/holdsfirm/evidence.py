@@ -8,7 +8,8 @@ the evidence that is judged is exactly the evidence that is saved.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
+from copy import deepcopy
 from dataclasses import dataclass, field, fields, is_dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -172,3 +173,28 @@ def changes(before: Any, after: Any, path: tuple[str | int, ...] = ()) -> list[d
             for index in range(len(before), len(after))
         ]
     return [{"path": list(path), "change": "changed", "before": before, "after": after}]
+
+
+def applied(records: Any, changed: Iterable[Mapping[str, Any]]) -> Any:
+    """Return a snapshot as it stands after these changes, or None if the two don't fit."""
+    records = deepcopy(records)
+    try:
+        for change in changed:
+            *path, last = change["path"]
+            place = records
+            for step in path:
+                place = place[step]
+            if change["change"] != "added":
+                if place[last] != change["before"]:
+                    return None
+            elif last != len(place) if isinstance(place, list) else last in place:
+                return None
+            if change["change"] == "removed":
+                del place[last]
+            elif isinstance(place, list) and last == len(place):
+                place.append(deepcopy(change["after"]))
+            else:
+                place[last] = deepcopy(change["after"])
+    except (IndexError, KeyError, TypeError, ValueError):
+        return None
+    return records

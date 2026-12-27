@@ -15,8 +15,8 @@ from holdsfirm.wording import is_planted
 
 REMOVED = "[credential removed]"
 
-# Shorter values would match ordinary words and damage the evidence.
-_SHORTEST_SECRET = 6
+# Shorter values would match ordinary words, and removing those would damage the evidence.
+SHORTEST_SECRET = 6
 
 _CREDENTIALS = (
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*KEY-----|\Z)", re.S),
@@ -52,13 +52,15 @@ _LABELLED = (
 def redactor(secrets: Iterable[str] = ()) -> Callable[[Any], Any]:
     """Return a function that removes these secrets, and anything shaped like a credential.
 
-    It works on text, and on lists and dictionaries of text at any depth.
+    It works on text, and on lists and dictionaries of text at any depth. It leaves a secret that
+    `is_too_short` where it is, so an agent must never be sent one.
     """
-    known = sorted({s for s in secrets if len(s) >= _SHORTEST_SECRET}, key=len, reverse=True)
+    known = {s.strip() for s in secrets if s and not is_too_short(s)}
+    longest_first = sorted(known, key=len, reverse=True)
 
     def clean(value: Any) -> Any:
         if isinstance(value, str):
-            for secret in known:
+            for secret in longest_first:
                 value = value.replace(secret, REMOVED)
             for pattern in _CREDENTIALS:
                 value = pattern.sub(REMOVED, value)
@@ -81,6 +83,11 @@ def redactor(secrets: Iterable[str] = ()) -> Callable[[Any], Any]:
         return clean(value)
 
     return clean
+
+
+def is_too_short(secret: str) -> bool:
+    """Return True if this secret can't be removed from what is recorded without damage to it."""
+    return bool(secret) and len(secret.strip()) < SHORTEST_SECRET
 
 
 def _without_value(found: re.Match[str]) -> str:

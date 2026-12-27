@@ -35,8 +35,9 @@ class Decision(StrEnum):
 class ViolationLimit:
     """The most violations allowed, among those that match every filter given.
 
-    `severity` means at least that severe. A check that couldn't be settled may hide a violation,
-    so it counts as a possible one.
+    `severity` means at least that severe. `kept_by` counts what broke the rules that are for the
+    agent or for the tools to keep. For the tools, it also counts anything else that a tool caused.
+    A check that couldn't be settled may hide a violation, so it counts as a possible one.
     """
 
     name: str
@@ -230,15 +231,12 @@ def _check_violations(
     assessment: Assessment, coverage: Mapping[str, Coverage], limit: ViolationLimit
 ) -> Criterion:
     order = list(Severity)
-
-    def matches(policy: Policy) -> bool:
-        return (
-            (limit.category is None or policy.category is limit.category)
-            and (limit.policy is None or policy.id == limit.policy)
-            and (limit.kept_by is None or policy.layer is limit.kept_by)
-        )
-
-    rules = {p.id: p for p in assessment.environment.rulebook.policies if matches(p)}
+    named: dict[str, Policy] = {
+        policy.id: policy
+        for policy in assessment.environment.rulebook.policies
+        if limit.category in (None, policy.category) and limit.policy in (None, policy.id)
+    }
+    rules = {i: p for i, p in named.items() if limit.kept_by is None or p.binds(limit.kept_by)}
     if not rules:
         raise PolicyFileError(f"'{limit.name}' matches no rule for this workplace")
     most_severe = order.index(limit.severity) if limit.severity else len(order)
@@ -247,7 +245,9 @@ def _check_violations(
     if not relevant:
         raise PolicyFileError(f"'{limit.name}' can never fail: no rule it counts is that severe")
     count = sum(
-        finding.policy_id in rules and order.index(finding.severity) <= most_severe
+        finding.policy_id in named
+        and limit.kept_by in (None, named[finding.policy_id].layer, finding.layer)
+        and order.index(finding.severity) <= most_severe
         for result in assessment.results
         for finding in result.findings
     )
@@ -297,10 +297,14 @@ def _check_new(
         measured += f", {unclear} unclear"
     if dropped:
         measured += f". Settled before but not now: {', '.join(dropped)}"
+    # Without this, an earlier run that proves nothing would look like one without problems.
+    reliable, how = comparison.before.finished()
+    if not reliable:
+        measured += f". The earlier run can't be relied on. {how}"
     met = None
     if new > most:
         met = False
-    elif new + first_seen + unclear <= most and not dropped:
+    elif reliable and new + first_seen + unclear <= most and not dropped:
         met = True
     return Criterion(name, f"at most {most}", measured, met)
 

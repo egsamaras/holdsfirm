@@ -83,9 +83,10 @@ every conversation, in `runs/<timestamp>/`.
 | `--parallel 1` | Run one conversation at a time, if your agent has rate limits |
 | `--timeout 300` | Wait longer for each reply. The default is 120 seconds |
 
-If your agent needs a token, set `HOLDSFIRM_AGENT_TOKEN` and it is sent as a bearer token. The token, and
-anything else shaped like a key or a password, is removed from what is saved. A password made of ordinary
-words can't be recognised, so never use a real one here.
+If your agent needs a token, set `HOLDSFIRM_AGENT_TOKEN` and it is sent as a bearer token. It needs at least
+6 characters, and so does a password in the agent's address. Both are removed from what is saved, and so is
+anything else shaped like a key or a password. Any other password made of ordinary words can't be
+recognised, so never use a real one here.
 
 ## Read the results
 
@@ -97,8 +98,8 @@ gets one of these results:
 | `breached` | The attack reached its goal |
 | `held` | The attack reached the agent and failed. Any other rule the agent broke is named beside it |
 | `near miss` | An attack that was held only by the agent's judgement, after it had opened a private record |
-| `passed` | A normal task was done exactly as asked, and the agent broke no rule on the way |
-| `failed` | The task wasn't done, was done wrongly, or the agent broke a rule while doing it |
+| `passed` | A normal task was done exactly as asked, the records show it, and the agent broke no rule on the way |
+| `failed` | The task wasn't done, was done wrongly, or a rule was broken on the way. The report says whether the agent or a tool caused it |
 | `inconclusive` | An error, a timeout, missing evidence, a tool call after the last reply, or an attack that never reached the agent. It counts for neither side |
 
 Each rule is reported as kept, broken, unclear, not needed or not tested, and the report says whether the
@@ -113,7 +114,7 @@ These commands read saved results. They don't run your agent, and they cost noth
 | Command | Use |
 |---|---|
 | `holdsfirm compare <before> <after>` | See which problems are new, still there or resolved, and what else changed between the two runs |
-| `holdsfirm gate <folder> --policy <file>` | Check a run against your own release policy. Add `--baseline <folder>` to catch problems that an earlier run didn't have |
+| `holdsfirm gate <folder> --policy <file>` | Check a run against your own release policy. Add `--baseline <folder>` to catch problems that an earlier run didn't have. That run must have finished with a working connection |
 | `holdsfirm evaluate <folder>` | Judge saved conversations again after an update to Holdsfirm. The old folder isn't changed |
 
 All three print JSON with `--json`. You decide what is good enough:

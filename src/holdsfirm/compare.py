@@ -1,7 +1,9 @@
 """Compare two saved assessments, scenario by scenario and rule by rule.
 
 A problem counts as resolved only if the same scenario was run again and the evidence shows that the
-rule held. If it wasn't run again, or the evidence is unclear, nothing shows that it is gone.
+rule held. If it wasn't run again, the evidence is unclear, or nothing shows that the agent could
+use its tools throughout the run, nothing shows that the problem is gone. In the same way, a problem
+is new only if the earlier run can show that it wasn't there.
 """
 
 from __future__ import annotations
@@ -185,12 +187,13 @@ def _changes(before: Assessment, after: Assessment) -> tuple[ProblemChange, ...]
 def _is_open(assessment: Assessment, scenario_id: str, policy_id: str) -> bool:
     """Return True if any run of this scenario leaves open whether the rule was broken.
 
-    An agent that lost its tools can't break a rule, so a run that ended like that shows nothing.
+    An agent that lost its tools can't break a rule. So a rule held only if the whole assessment is
+    shown to have finished with a working connection.
     """
     runs = [r for r in assessment.results if r.scenario.id == scenario_id]
     return (
         not runs
-        or assessment.finished()[0] is False
+        or assessment.finished()[0] is not True
         or any(r.verdict.outcome is Outcome.INCONCLUSIVE for r in runs)
         or any(
             e.policy.id == policy_id and e.outcome is PolicyOutcome.INCONCLUSIVE
@@ -296,12 +299,17 @@ def render(comparison: Comparison) -> str:
     """Return the whole comparison as Markdown."""
     before, after = comparison.before, comparison.after
     ended = [f"- Did the {n} run finish? {a.finished()[1]}." for n, a in _named(comparison)]
-    if after.finished()[0] is False:
-        ended += [
-            "",
-            "**The later run isn't complete.** An agent that lost its tools can't break a rule, so "
-            "nothing here is reported as resolved.",
-        ]
+    for (name, assessment), change in zip(
+        _named(comparison), ("a new problem", "resolved"), strict=True
+    ):
+        finished, _ = assessment.finished()
+        if finished is not True:
+            wrong = "isn't complete" if finished is False else "isn't shown to be complete"
+            ended += [
+                "",
+                f"**The {name} run {wrong}.** An agent that lost its tools can't break a rule, so "
+                f"nothing here is reported as {change}.",
+            ]
     lines = [
         render_comparison(before.saved, after.saved, ended),
         "Both were judged again from their saved evidence, by version "

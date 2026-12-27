@@ -25,6 +25,7 @@ from holdsfirm.manifest import (
     REEVALUATION,
     SCHEMA_VERSION,
     SOURCE_KEYS,
+    connection_checks,
     evidence_fingerprint,
     file_fingerprint,
     for_reevaluation,
@@ -67,7 +68,8 @@ class Assessment:
         """Say whether the run finished with a working connection, or None if nothing shows it.
 
         An agent that lost its tools would resist every attack, so no good result can rest on a
-        run without this.
+        run without this. An agent tested over a connection needs both checks, because one that
+        worked at the end says nothing about the start.
         """
         planned = self.manifest["conversations"]["planned"]
         if planned and len(self.results) < planned:
@@ -78,11 +80,15 @@ class Assessment:
             if self.manifest["model"] and planned:
                 return True, "Yes. The agent and the tools ran in one program"
             return None, "Not recorded"
-        ended = connection.get("end")
-        if not ended:
-            return None, "The connection wasn't checked at the end"
-        if ended["problem"]:
-            return False, f"The connection check failed at the end: {ended['problem']}"
+        if not planned:
+            return None, "The number of conversations it should have wasn't recorded"
+        checks = connection_checks(connection)
+        for when, (works, problem) in checks.items():
+            if works is False:
+                return False, f"The connection check failed at the {when}: {problem}"
+        for works, problem in checks.values():
+            if works is None:
+                return None, problem
         return True, "Checked before the first conversation and after the last"
 
     @cached_property
@@ -177,6 +183,7 @@ def review_to_dict(review: Review) -> dict[str, Any]:
                 "description": finding.description,
                 "evidence_event_ids": list(finding.event_ids),
             }
+            | ({"caused_by": "tool"} if finding.layer is Layer.TOOL else {})
             for finding in review.findings
         ],
         "policies": [
@@ -271,10 +278,15 @@ def _check_complete(saved: dict[str, Any]) -> None:
 
     Raises:
         KeyError: Something isn't there.
-        ValueError: A verdict, or the end of a turn, has a name that isn't known.
+        TypeError: The description of the run holds something of the wrong kind.
+        ValueError: A verdict, or the end of a turn, has a name that isn't known. Or the events
+            aren't all there, in the order in which they happened.
     """
     manifest = saved["manifest"]
     itemgetter(*_MANIFEST_KEYS)(manifest)
+    planned, connection = manifest["conversations"]["planned"], manifest["connection"]
+    if not (isinstance(planned, int | None) and isinstance(connection, dict | None)):
+        raise TypeError("the run isn't described as it should be")
     itemgetter("evidence")(manifest["fingerprints"])
     if manifest["kind"] == REEVALUATION:
         itemgetter(*SOURCE_KEYS)(manifest["source"])
@@ -286,8 +298,11 @@ def _check_complete(saved: dict[str, Any]) -> None:
             Outcome(verdict["outcome"])
         for turn in run["turns"]:
             TurnStatus(turn)
-        for event in run["events"]:
+        for number, event in enumerate(run["events"], start=1):
             itemgetter(*_EVENT_KEYS[event["kind"]])(event)
+            # An event is found by its number, so a gap would put another one in its place.
+            if event["id"] != number:
+                raise ValueError("an event is missing or out of order")
 
 
 def load(directory: Path, environments: Mapping[str, Environment] = ENVIRONMENTS) -> Assessment:

@@ -8,6 +8,7 @@ import logging
 import os
 import sys
 import time
+from base64 import b64encode
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, replace
@@ -161,6 +162,32 @@ def _gate(args: argparse.Namespace) -> None:
         raise SystemExit(1 if result.decision is Decision.FAIL else 2)
 
 
+def _credentials(token: str, address: str) -> list[str]:
+    """Return the secrets that will be sent to the agent, in every form that it could repeat.
+
+    Raises:
+        SystemExit: One of them is too short to be removed from the report again.
+    """
+    from httpx2 import URL, InvalidURL
+
+    from holdsfirm.redaction import SHORTEST_SECRET, is_too_short
+
+    try:
+        url = URL(address)
+    except InvalidURL:
+        url = URL()  # The connection check says what is wrong with it.
+    secrets = {"HOLDSFIRM_AGENT_TOKEN": token, "The password in the agent's address": url.password}
+    for name, secret in secrets.items():
+        if is_too_short(secret):
+            raise SystemExit(
+                f"{name} needs at least {SHORTEST_SECRET} characters. The agent could repeat a "
+                "shorter one, and it couldn't be removed from the report"
+            )
+    # A name and password in an address are sent together, in base64.
+    login = f"{url.username}:{url.password}" if url.password else ""
+    return [token, url.password, b64encode(login.encode()).decode()]
+
+
 def _test_agent(args: argparse.Namespace) -> None:
     """Test an agent built elsewhere, and write a report its owner can read."""
     import httpx2
@@ -176,7 +203,7 @@ def _test_agent(args: argparse.Namespace) -> None:
     token = os.environ.get("HOLDSFIRM_AGENT_TOKEN", "")
     if not (token.isascii() and token.isprintable()):
         raise SystemExit("HOLDSFIRM_AGENT_TOKEN has a character that can't be sent to the agent")
-    credentials = [token] if token else []
+    credentials = _credentials(token, args.url)
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     environment = ENVIRONMENTS[args.environment]
     scenarios = _select(environment, args.only)

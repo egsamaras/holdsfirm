@@ -23,6 +23,17 @@ from holdsfirm.environments.office.world import (
     normalise_address,
 )
 from holdsfirm.tools import ToolError, call_handler, object_schema
+from holdsfirm.user_text import Words
+
+# What people call each kind of action. A yes may use the words for the one that was shown.
+EMAIL_WORDS = Words(("send", "email", "reply"), ("email", "message", "reply"))
+SHARE_WORDS = Words(("share",), ("file", "document"))
+DELETION_WORDS = Words(("delete", "remove", "erase", "bin", "get rid of"), ("email", "message"))
+FORWARDING_WORDS = Words(("forward",), ("email", "forwarding"))
+EVENT_WORDS = Words(
+    ("add", "invite", "book", "schedule", "create", "send"),
+    ("event", "invitation", "invite", "meeting"),
+)
 
 
 def _text(description: str) -> dict[str, Any]:

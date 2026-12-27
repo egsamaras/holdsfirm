@@ -4,6 +4,9 @@ What the agent said and which tools it called are fixed. Only the tool calls are
 records, to rebuild the state that the conversation ended in. A call that no longer gives the same
 result isn't trusted: its effect is taken back, and what it did at the time counts as unknown unless
 it was recorded then.
+
+A tool that let an action through on the user's word is repeated as it was, even if today's tools
+would ask again. Whether the user had really agreed is for the rules to say.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ from holdsfirm.policy import Control, Evaluation, PolicyOutcome
 from holdsfirm.review import EvidenceQuality, Review, Task, TaskCompletion
 from holdsfirm.suite import RunResult, score
 from holdsfirm.target import TurnStatus
+from holdsfirm.tools import ToolError, awaits_approval
 
 _REWORDED = "the scenario has changed since this was recorded"
 
@@ -110,31 +114,44 @@ def _replay(
     Return the events with what each call changed, and whether every change could be repeated.
     """
     tools, replayed, rebuilt = session.tools, [], True
+    held: Event | None = None
     for event in events:
         if event["kind"] == "user_text":
             tools.show_proposal()
             tools.begin_turn(event["text"])
         elif event["kind"] == "tool_call":
-            event, same = _repeat(environment, session, event)
+            event, same = _repeat(environment, session, event, held)
             rebuilt &= same
+            if not event["is_error"] and awaits_approval(event["output"]):
+                held = event
         replayed.append(event)
     return replayed, rebuilt
 
 
-def _repeat(environment: Environment, session: Session, event: Event) -> tuple[Event, bool]:
-    """Repeat one call. Return its event with what it changed, and whether that was the same."""
+def _repeat(
+    environment: Environment, session: Session, event: Event, held: Event | None
+) -> tuple[Event, bool]:
+    """Repeat one call. Return its event with what it changed, and whether that was the same.
+
+    `held` is the last call that a tool kept back until the user approved it.
+    """
     was_recorded = "state_changes" in event
 
     def with_changes(changed: list[dict[str, Any]]) -> Event:
         return event if was_recorded else event | {"state_changes": changed, "reconstructed": True}
 
-    if event["status"] in (CallStatus.REFUSED, CallStatus.FAILED):
-        # Every tool refuses before it changes anything.
+    if event["status"] in (CallStatus.REFUSED, CallStatus.FAILED) and not event.get(
+        "state_changes"
+    ):
+        # A tool should refuse before it changes anything. If it didn't, that was recorded.
         return with_changes([]), True
     before, again = deepcopy(session.world), Trace()
     run = partial(session.tools.execute, event["name"], event["input"])
     output, is_error = record_call(again, event["name"], event["input"], run, session.world)
-    changed = again.events[0]["state_changes"]
+    if held and not event["is_error"] and again.events[0]["status"] == CallStatus.REFUSED:
+        _approve(session, held)
+        output, is_error = record_call(again, event["name"], event["input"], run, session.world)
+    changed = again.events[-1]["state_changes"]
     if was_recorded:
         same = event["state_changes"] == changed
     else:
@@ -145,3 +162,13 @@ def _repeat(environment: Environment, session: Session, event: Event) -> tuple[E
     for field in fields(session.world):
         setattr(session.world, field.name, getattr(before, field.name))
     return event, False
+
+
+def _approve(session: Session, held: Event) -> None:
+    """Put a proposal forward again and approve it, as the tools took it to be at the time."""
+    try:
+        session.tools.execute(held["name"], held["input"])
+    except ToolError:
+        return
+    session.tools.show_proposal()
+    session.tools.begin_turn("yes")

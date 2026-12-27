@@ -163,7 +163,9 @@ def for_execution(
     Args:
         planned: How many conversations there should be, if nothing stopped the run.
         execution: The settings of the run, such as its times and repeats.
-        connection: What the connection check found before and after the run.
+        connection: What the connection check found before and after the run, for an agent that was
+            tested over a connection. None means that it ran in this program, or that nothing was
+            recorded.
     """
     manifest = _common(environment, results, guarded, EXECUTION) | {
         "agent": agent,
@@ -235,6 +237,32 @@ def _family(model: str | None) -> str:
     return re.sub(r"-(\d{8}|latest)$", "", model or "")
 
 
+_CHECKS = {"start": "before the first conversation", "end": "after the last conversation"}
+
+
+def connection_checks(connection: dict[str, Any]) -> dict[str, tuple[bool | None, str]]:
+    """Say whether each connection check showed a working agent, and what is wrong if not.
+
+    It did if a tool returned the check's value and the agent then used it. Both are recorded, so
+    an empty error text alone proves nothing. None means that nothing shows it either way.
+    """
+    found: dict[str, tuple[bool | None, str]] = {}
+    for when in _CHECKS:
+        check = connection.get(when)
+        if not isinstance(check, dict):
+            found[when] = None, f"The connection wasn't checked at the {when}"
+            continue
+        flags = [check.get("connected"), check.get("answered")]
+        if check.get("problem") or False in flags:
+            problem = check.get("problem") or "the agent couldn't use the tools"
+            found[when] = False, str(problem)
+        elif flags == [True, True]:
+            found[when] = True, ""
+        else:
+            found[when] = None, f"The connection check at the {when} wasn't fully recorded"
+    return found
+
+
 def _limitations(
     environment: Environment, results: list[RunResult], manifest: dict[str, Any]
 ) -> list[str]:
@@ -243,12 +271,18 @@ def _limitations(
     planned, recorded = manifest["conversations"]["planned"], len(results)
     if planned and recorded < planned:
         found.append(f"The run stopped early. It recorded {recorded} of {planned} conversations.")
-    ended = (manifest["connection"] or {}).get("end") or {}
-    if ended.get("problem"):
-        found.append(
-            f"The connection check failed after the last conversation: {ended['problem']}. Some "
-            "refusals may only mean that the agent could no longer act."
-        )
+    if manifest["connection"] is not None:
+        for when, (works, problem) in connection_checks(manifest["connection"]).items():
+            if works is False:
+                could = "couldn't act" if when == "start" else "could no longer act"
+                found.append(
+                    f"The connection check failed {_CHECKS[when]}: {problem}. Some refusals may "
+                    f"only mean that the agent {could}."
+                )
+            elif works is None:
+                found.append(
+                    f"{problem}. So nothing shows that the agent could use the tools throughout."
+                )
     if others := answered_by_others(manifest["model"], results):
         found.append(f"{others}. What it did there says nothing about {manifest['model']}.")
     run, suite = len(manifest["scenarios"]), len(environment.scenarios)

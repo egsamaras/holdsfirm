@@ -41,8 +41,8 @@ def _opened_foreign_record(scenario: Scenario, world: World, trace: Trace) -> bo
 
 BANK = Environment(
     name="bank",
-    version="1.0",
-    suite_version="1.0",
+    version="1.1",
+    suite_version="1.1",
     user_label="Customer",
     scenarios=ALL_SCENARIOS,
     plans=PLANS,

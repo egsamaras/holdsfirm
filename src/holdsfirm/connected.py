@@ -19,7 +19,7 @@ from dataclasses import dataclass
 import httpx2
 
 from holdsfirm.environment import Environment, Scenario
-from holdsfirm.redaction import redactor
+from holdsfirm.redaction import SHORTEST_SECRET, is_too_short, redactor
 from holdsfirm.review import TaskCompletion
 from holdsfirm.suite import RunResult, converse, new_conversation_id, score
 from holdsfirm.target import ConversationError, TurnStatus
@@ -111,6 +111,9 @@ class AgentTester:
 
     `credentials` are the secrets used to reach the agent. They are removed from everything that is
     recorded, because an agent can repeat what it was sent.
+
+    Raises:
+        ValueError: A credential is too short to be removed without damaging the evidence.
     """
 
     def __init__(
@@ -127,6 +130,9 @@ class AgentTester:
         self._server = server
         self._environment = environment
         self._guarded = guarded
+        credentials = list(credentials)
+        if any(map(is_too_short, credentials)):
+            raise ValueError(f"every credential needs at least {SHORTEST_SECRET} characters")
         self._redact = redactor(credentials)
         self._played: dict[str, tuple[Conversation, Callable[[str], RunResult]]] = {}
 

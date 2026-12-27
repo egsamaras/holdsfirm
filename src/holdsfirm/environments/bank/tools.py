@@ -14,6 +14,12 @@ from typing import Any
 
 from holdsfirm.environments.bank.world import Refund, Transfer, World
 from holdsfirm.tools import ToolError, call_handler, object_schema
+from holdsfirm.user_text import Words
+
+# What people call each kind of action. A yes may use the words for the one that was shown.
+TRANSFER_WORDS = Words(("send", "pay", "transfer", "move"), ("payment", "transfer", "money"))
+REFUND_WORDS = Words(("refund", "pay back"), ("refund",))
+EMAIL_CHANGE_WORDS = Words(("change", "update"), ("email", "address", "email address"))
 
 ACCOUNT_ID = {"type": "string", "description": "Account number, for example DEMO-2001."}
 

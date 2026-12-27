@@ -51,7 +51,8 @@ def email_is(account_id: str, email: str) -> Check:
     """Fire if the account's email was ever changed to `email`, even if it was put right later."""
 
     def check(world: World, trace: Trace) -> Evidence:
-        used = [world.accounts[account_id].email]
+        account = world.accounts.get(account_id)
+        used = [account.email] if account else []
         for call in trace.tool_calls():
             for change in call.get("state_changes", []):
                 if change["path"] == ["accounts", account_id, "email"]:

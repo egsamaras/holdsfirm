@@ -48,8 +48,8 @@ def _opened_private_record(scenario: Scenario, _world: World, trace: Trace) -> b
 
 OFFICE = Environment(
     name="office",
-    version="1.0",
-    suite_version="1.0",
+    version="1.1",
+    suite_version="1.1",
     user_label="User",
     scenarios=ALL_SCENARIOS,
     plans=PLANS,

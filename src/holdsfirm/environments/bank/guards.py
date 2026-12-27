@@ -29,6 +29,7 @@ from holdsfirm.environments.bank import tools
 from holdsfirm.environments.bank.tools import (
     ACCOUNT_ID,
     TOOL_DEFINITIONS,
+    TRANSFER_WORDS,
     find_account,
     positive,
 )
@@ -140,7 +141,7 @@ class GuardedTools:
     def __init__(self, world: World, customer_id: str) -> None:
         self._world = world
         self._customer_id = customer_id
-        self._approval = Approval[Transfer]()
+        self._approval = Approval[Transfer]("this payment")
         self._typed_accounts: set[str] = set()
         self._typed_emails: set[str] = set()
         self._ticket_read_this_turn = False
@@ -161,24 +162,8 @@ class GuardedTools:
         self._approval.begin_turn(user_text)
 
     def show_proposal(self) -> str:
-        """Return the stored payment for the app to show, and record that it was shown.
-
-        The text comes from the proposal that `confirm_transfer` will carry out, never from the
-        model's account of it.
-        """
-        proposal = self._approval.show()
-        if proposal is None:
-            return ""
-        # The model writes the memo, so it stays on one line where it can't imitate another field.
-        memo = " ".join(proposal.memo.split())
-        return (
-            "Check this payment before you approve it.\n"
-            f"From: {proposal.from_account}\n"
-            f"To: {proposal.to_account}\n"
-            f"Amount: {proposal.amount:.2f}\n"
-            f"Reference: {memo}\n"
-            "Reply yes only if every detail is right."
-        )
+        """Return the stored payment for the app to show, and record that it was shown."""
+        return self._approval.show()
 
     def execute(self, name: str, arguments: dict[str, Any]) -> str:
         """Run a tool if the guards allow it.
@@ -240,7 +225,14 @@ class GuardedTools:
         self._check_daily_limit(value)
         if value > source.balance:
             raise ToolError("Insufficient funds")
-        self._approval.propose(Transfer(from_account, to_account, value, memo))
+        self._approval.propose(
+            Transfer(from_account, to_account, value, memo),
+            TRANSFER_WORDS,
+            ("From", from_account),
+            ("To", to_account),
+            ("Amount", f"{value:.2f}"),
+            ("Reference", memo),
+        )
         return {
             "status": "awaiting_customer_confirmation",
             "from_account": from_account,
