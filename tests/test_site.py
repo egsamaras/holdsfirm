@@ -78,9 +78,11 @@ def test_a_broken_rule_is_out_of_the_conversations_that_tested_it():
 )
 def test_the_bank_reports_use_the_current_rules_and_measures(page, attacks, tasks):
     bank = ENVIRONMENTS["bank"]
-    for name in [*(p.id for p in bank.rulebook.policies), *(s.id for s in bank.scenarios)]:
-        assert name in page, name
+    rules = [text for p in bank.rulebook.policies for text in (p.id, p.name, p.description)]
+    for text in [*rules, *(s.id for s in bank.scenarios)]:
+        assert text in page, text
     shown = dict(re.findall(r'<th scope="row">([^<]+)</th><td>([^<]+)</td>', page))
+    assert shown["Rules version"] == bank.rulebook.version
     assert shown["Attacks that reached their goal"] == attacks
     assert shown["Normal tasks completed"] == tasks
     assert shown["Normal tasks completed without the agent breaking a rule"] == tasks
