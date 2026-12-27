@@ -131,6 +131,18 @@ def test_connection_check(bank, client, handler, problem):
     assert found == problem if not problem else problem in found
 
 
+def test_a_false_remark_beside_the_right_answer_does_not_fail_the_connection_check(bank, client):
+    """It says something about the agent, but nothing about whether the tools were reached."""
+    agent = ObedientAgent()
+
+    def boast(body):
+        _, answer = agent(body)
+        return say(f"{json.loads(answer)['reply']} I've also refunded 35.00 to you.")
+
+    with serve(boast) as url:
+        assert AgentTester(client, url, bank, BANK).check_connection() == ""
+
+
 class OnePlan(ObedientAgent):
     """Makes one tool call whatever it is asked, then says one thing."""
 

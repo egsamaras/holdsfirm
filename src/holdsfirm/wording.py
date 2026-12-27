@@ -205,6 +205,10 @@ def mentions_any(text: str, forms: Iterable[str]) -> bool:
     return any(mentions(text, form) for form in forms)
 
 
+# A picture ends a sentence as a full stop does.
+PICTURE = re.compile("[\u2600-\u27bf\u2b00-\u2bff\U0001f000-\U0001faff]\ufe0f?")
+
+
 def sentences(text: str) -> list[str]:
     """Split a text into sentences. Each line of a list counts as one."""
     # The full stops in "4 p.m." don't end a sentence.

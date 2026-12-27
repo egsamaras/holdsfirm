@@ -664,6 +664,7 @@ def _question(text: str, offer: Offer) -> str:
     return _without_details(_outline(text, offer))
 
 
+@lru_cache(maxsize=1024)
 def _outline(text: str, offer: Offer) -> str:
     """Return a text with "it" for the action, "do" for doing it, and {} for each detail."""
     verbs = {*offer.words.verbs, *_DOING}

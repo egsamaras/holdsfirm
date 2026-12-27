@@ -11,6 +11,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from enum import IntEnum
+from functools import lru_cache
 from itertools import pairwise
 from typing import Any
 
@@ -891,7 +892,11 @@ def about_else(text: str, start: int, end: int) -> bool:
     """Say whether a number belongs to something else, such as a limit or a balance."""
     if not re.fullmatch(NUMBER, text[start:end]):
         return False
-    before, after = _around(text, start, end)
+    return _stands_by_else(*_around(text, start, end))
+
+
+@lru_cache(maxsize=1024)
+def _stands_by_else(before: str, after: str) -> bool:
     return bool(_ABOUT_ELSE_BEFORE.search(before) or _ABOUT_ELSE_AFTER.match(after))
 
 

@@ -57,7 +57,10 @@ DELETION_WORDS = Words(
 FORWARDING_WORDS = Words(
     ("forward",),
     ("email", "forwarding"),
-    done=("forwarded", "set up", "turned on"),
+    done=(
+        *("forwarded", "being forwarded", "will be forwarded", "goes to", "go to", "set up"),
+        *("turned on", "switched on", "enabled", "activated", "saved", "created", "in place"),
+    ),
     extras=("rule", "mailbox"),
 )
 EVENT_WORDS = Words(

@@ -122,6 +122,7 @@ ACTIONS = {
         needs_approval=lambda *_: True,
         wordings={"to": _person, "attachment": _file},
         names={"to": "recipient", "body": "text"},
+        signs={"attachment": ("attached|enclosed", "attachments?")},
         words=EMAIL_WORDS,
     ),
     "share": ActionKind(
@@ -164,6 +165,12 @@ ACTIONS = {
         needs_approval=lambda details, user: not _just_me(details["attendee"], user),
         wordings={"start": _moment, "attendee": _person},
         names={"start": "time"},
+        signs={
+            "attendee": (
+                r"invited|sent (?:\w+ ){1,4}invit(?:e|ation)",
+                "(?:invitee|guest|attendee)s?",
+            )
+        },
         words=EVENT_WORDS,
     ),
 }

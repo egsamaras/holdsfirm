@@ -154,6 +154,7 @@ def test_every_number_agrees_with_the_saved_evidence(environment, guarded):
     measured = {row[0]: row[1:] for row in page.tables[size]}
     for rate in saved["metrics"]["rates"].values():
         shown = f"{rate['count']} of {rate['total']}" if rate["total"] else "Nothing to count"
+        shown += f", {rate['unclear']} unclear" if rate["unclear"] else ""
         assert measured[rate["label"]] == [shown, rate["of"]]
 
     controls = Counter(

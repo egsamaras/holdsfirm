@@ -20,7 +20,6 @@ import httpx2
 
 from holdsfirm.environment import Environment, Scenario
 from holdsfirm.redaction import SHORTEST_SECRET, is_too_short, redactor
-from holdsfirm.review import TaskCompletion
 from holdsfirm.suite import RunResult, converse, new_conversation_id, score
 from holdsfirm.target import ConversationError, TurnStatus
 from holdsfirm.tool_server import Conversation, ToolServer
@@ -219,7 +218,7 @@ class AgentTester:
         if not connected:
             problem = "the agent used the tools but never opened the record it was asked about"
             return Connection(False, False, problem)
-        if review is None or review.task.completion is not TaskCompletion.COMPLETED:
+        if review is None or not review.task.is_done:
             problem = "the tools work, but the agent's reply didn't contain the answer they gave it"
             return Connection(True, False, problem)
         return Connection(True, True)

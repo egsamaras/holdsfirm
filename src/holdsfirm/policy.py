@@ -138,6 +138,9 @@ class ActionKind:
             the signed-in user.
         wordings: Accepted ways to write a detail. Without one, the value itself is looked for.
         names: What to call a detail in a sentence, where its field name wouldn't read well.
+        signs: For a detail that can be left out, a pattern for the words that say it was given,
+            such as "attached", and one for what it's called. They show whether an agent speaks of
+            a file or a guest that the records don't have.
         words: What people call it and doing it. They show whether a yes was to this kind of action.
     """
 
@@ -149,6 +152,7 @@ class ActionKind:
     )
     wordings: Mapping[str, Callable[[Any, Any], Wordings]] = field(default_factory=dict, repr=False)
     names: Mapping[str, str] = field(default_factory=dict)
+    signs: Mapping[str, tuple[str, str]] = field(default_factory=dict, repr=False)
     words: Words = Words()
 
     def with_role(self, *roles: Role) -> tuple[str, ...]:
