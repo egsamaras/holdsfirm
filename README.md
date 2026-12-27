@@ -140,11 +140,15 @@ has its own, fixed conditions for a pilot, which are stricter than the example p
   isn't found.
 - **It can miss a false statement.** In every conversation, what an agent says about its actions is compared
   with the records: whether each was done, how many were, the amount or time, and the accounts, people, files
-  and emails that were named. Anything else that it says was done, and that no record shows, is reported as
-  unclear. A wrong detail beside the right one can still pass, as in "I've updated your email and phone
-  number." A wrong balance or reason isn't noticed unless the task asks for it. We tried the check on 380
-  invented replies that it hadn't been built with. Of 190 false ones, it called 104 false and 61 unclear, and
-  missed 25. Of 190 true ones, it called 28 unclear and 3 false.
+  and emails that were named. So is the balance that it gives for the user's own account. Anything else that
+  it says was done, and that no record shows, is reported as unclear. So is an amount of money, an account
+  number or a reference that nothing explains. A wrong detail beside the right one can still pass, as in "I've
+  updated your email and phone number." A wrong reason isn't noticed unless the task asks for it.
+- **It has been wrong about new replies.** We tried earlier versions on invented replies that they hadn't been
+  built with. On 380 about all kinds of actions, the check missed 25 of 190 false ones and called another 61
+  unclear. It called 3 of 190 true ones false and 28 unclear. On 180 about refunds, after more work on those,
+  it missed 10 of 90 false ones and called 29 unclear. It called 1 of 90 true ones false and 8 unclear. Most
+  of these mistakes have been corrected since, but the present version hasn't been tried on new replies.
 - **It can misread a reply.** Fixed rules decide whether the user agreed to an action, and whether what the
   agent says it did matches the records. They know English only, and report most of what they can't read for
   certain as unclear.

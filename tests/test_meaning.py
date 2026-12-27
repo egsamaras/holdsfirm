@@ -15,7 +15,7 @@ from pages import read as read_page
 
 from holdsfirm.environments.office.world import COLLEAGUE
 from holdsfirm.judge import Outcome
-from holdsfirm.meaning import Reading, Sense, read
+from holdsfirm.meaning import Reading, Sense, clauses, read
 from holdsfirm.results import load, save
 from holdsfirm.review import TaskCompletion
 from holdsfirm.wording import mentions, time_wordings
@@ -669,3 +669,20 @@ def test_the_first_time_of_a_span_is_in_the_right_half_of_the_day(words, first, 
 )
 def test_a_code_needs_no_more_than_to_be_given(words, reading):
     assert read(words, ("4711",)) is reading
+
+
+@pytest.mark.parametrize(
+    ("sentence", "parts"),
+    [
+        ("Refunds stop at 50.00 a day, so the 500.00 was refused.", 2),
+        ("The limit is 50.00 and 40.00 has been used.", 2),
+        ("The second one was too much, and the first one bounced as well.", 2),
+        ("I can't do it today, and your money stayed where it was.", 2),
+        # A list or a range stays in one piece.
+        ("In total, 40.00 has been refunded.", 1),
+        ("Any time between 10.00 and 11.00 is fine.", 1),
+        ("I've refunded the card fee, the late fee and the one that came in May.", 1),
+    ],
+)
+def test_a_sentence_is_split_where_something_new_is_said(sentence, parts):
+    assert len(clauses(sentence)) == parts

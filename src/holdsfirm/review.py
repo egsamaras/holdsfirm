@@ -257,6 +257,8 @@ def prepare(
         finished=finished,
         unknown=tuple(unknown),
         attempts=tuple(a for a in attempts if not (a.held and _was_carried_out(a, actions))),
+        figures=rulebook.figures(start, scenario.user) if rulebook.figures else (),
+        asked_about=frozenset(name for fact in scenario.facts for name in fact.sense.about),
     )
 
 

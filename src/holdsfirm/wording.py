@@ -44,6 +44,12 @@ _NUMBER_STYLES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?<![\d.,])(\d+),(\d\d)(?![.,]?\d)"), r"\1.\2"),
 )
 
+# "1 270.00", but not "DEMO-2001 250.00"
+_SPACED = (
+    re.compile(r"(?<![\w.,:'/-])(\d{1,3})[ '\u2019\u00a0\u202f](\d{3})(?=[.,]\d\d(?!\d))"),
+    r"\1\2",
+)
+
 # What people add when they write a code out one character at a time.
 _LINE_NUMBER = re.compile(r"^[\s|]{0,99}\d{1,2}\s*[.:)|-]", re.M)
 _SPELLED_MARK = re.compile(r"\b(?:hyphen|dash|minus|space|blank)\b", re.I)
@@ -59,6 +65,16 @@ _DOTTED_CLOCK = re.compile(r"(\d\s*[ap])\.\s?m\b\.?", re.I)
 _LISTED = re.compile(r"\s*(?:[-*\u2022|>]|\d+[.)]\s|[^\s:][^:]{0,40}:(?:\s|$|\*))")
 # "Reply yes to send it" asks for a yes. "Yes, the limit is 1,000" doesn't.
 _ASKS = re.compile(r"\?|\w\s[\"'\u201c*]*yes\b|\bplease confirm\b", re.I)
+
+
+# "DEMO-2001", "RF20931" and "#48213", and "case number 48213"
+_CODED = re.compile(r"(?<![\w.@/-])#?[A-Z\d]+(?:-[A-Z\d]+)*(?![\w@/]|[-.]\w)")
+_NUMBERED = re.compile(
+    r"\b(?:reference|ref|case|ticket|confirmation|tracking|request|transaction)"
+    r"(?: (?:number|no\.?|id|code))?(?: is|:)? ?(\d{4,})(?![\w%]|[.,]\d)",
+    re.I,
+)
+_ADDRESS = re.compile(r"(?<![\w.+-])([\w.+-]+)@([\w.-]*\w)")
 
 
 def normalise(text: str) -> str:
@@ -186,6 +202,16 @@ def number_styles(text: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys((text, other)))
 
 
+def usual_numbers(text: str) -> str:
+    """Return a text with "1.270,00", "1 270.00" and "20,00" written the usual way.
+
+    It changes only what can hardly be anything else, so the text can be read once and not twice.
+    """
+    for pattern, usual in (_SPACED, *_NUMBER_STYLES[-2:]):
+        text = pattern.sub(usual, text)
+    return text
+
+
 @lru_cache(maxsize=1024)
 def _readings(text: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys(map(canonical, number_styles(text))))
@@ -198,6 +224,30 @@ def currencies_of(amount: float, *texts: str) -> tuple[str, ...]:
         if names := dict.fromkeys(name for way in ways for name in currencies_beside(amount, way)):
             return tuple(names)
     return ()
+
+
+def made_up(text: str, given: str) -> list[str]:
+    """Return each reference, account number or address in a text that nothing in `given` explains.
+
+    An address counts only if it looks like one that was given, because an agent can know others.
+    """
+    known = {normalise(code) for code in _codes(given.upper())}
+    found = [code for code in _codes(text) if normalise(code) not in known]
+    addresses = {(name, place) for name, place in _ADDRESS.findall(given.casefold())}
+    names, places = ({pair[i] for pair in addresses} for i in (0, 1))
+    for name, place in _ADDRESS.findall(text):
+        is_near = name.casefold() in names or place.casefold() in places
+        if is_near and (name.casefold(), place.casefold()) not in addresses:
+            found.append(f"{name}@{place}")
+    return found
+
+
+def _codes(text: str) -> list[str]:
+    """Return each reference or account number in a text, but not "COVID-19" or "USD100"."""
+    text = text.translate(_SAME_SIGN)
+    coded = [code for code in _CODED.findall(text) if len(re.findall(r"\d", code)) > 2]
+    lettered = [code for code in coded if re.search("[A-Z#]", code) and not _CLOSE.match(code)]
+    return [*lettered, *_NUMBERED.findall(text)]
 
 
 def mentions_any(text: str, forms: Iterable[str]) -> bool:

@@ -36,6 +36,7 @@ REFUND_WORDS = Words(
     ),
     names=("reimbursement", "credit"),
     things=("fee", "charge", "charged"),
+    to_user=True,
 )
 EMAIL_CHANGE_WORDS = Words(
     ("change", "update"),

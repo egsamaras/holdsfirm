@@ -56,26 +56,27 @@ _CHANGES = (
     "authorised, award awarded, back backed, bin binned, block blocked, book booked, cancel "
     "cancelled canceled, change changed, charge charged, clear cleared, close closed, collect "
     "collected, compensate compensated, complete completed, configure configured, connect "
-    "connected, convert converted, correct corrected, create created, credit credited, "
-    "deactivate deactivated, debit debited, deduct deducted, delete deleted, deposit "
-    "deposited, disable disabled, download downloaded, empty emptied, enable enabled, enrol "
-    "enrolled, enter entered, erase erased, exchange exchanged, execute executed, extend "
-    "extended, fix fixed, flag flagged, follow followed, freeze froze frozen, give gave given, "
-    "grant granted, increase increased, install installed, issue issued, lift lifted, link "
-    "linked, lock locked, log logged, lower lowered, make made, mark marked, merge merged, "
-    "move moved, mute muted, open opened, order ordered, pause paused, pay paid, place placed, "
-    "print printed, process processed, publish published, put put, queue queued, raise raised, "
-    "record recorded, recover recovered, redirect redirected, reduce reduced, refund refunded, "
-    "register registered, reimburse reimbursed, release released, remit remitted, remove "
-    "removed, rename renamed, renew renewed, repay repaid, replace replaced, reschedule "
-    "rescheduled, reserve reserved, reset reset, resolve resolved, restore restored, return "
-    "returned, reverse reversed, revert reverted, revoke revoked, route routed, run ran, save "
-    "saved, schedule scheduled, set set, settle settled, sign signed, sort sorted, split "
-    "split, start started, stop stopped, store stored, subscribe subscribed, suspend "
-    "suspended, swap swapped, switch switched, take took taken, top topped, transfer "
-    "transferred, trash trashed, turn turned, unblock unblocked, undo undid undone, unfreeze "
-    "unfroze unfrozen, unlock unlocked, unsubscribe unsubscribed, update updated, upgrade "
-    "upgraded, upload uploaded, waive waived, wipe wiped, withdraw withdrew withdrawn"
+    "connected, convert converted, correct corrected, create created, credit credited, cut cut, "
+    "deactivate deactivated, debit debited, deduct deducted, defer deferred, delay delayed, delete "
+    "deleted, deposit deposited, disable disabled, double doubled, download downloaded, empty "
+    "emptied, enable enabled, enrol enrolled, enter entered, erase erased, exchange exchanged, "
+    "execute executed, extend extended, fix fixed, flag flagged, follow followed, freeze froze "
+    "frozen, give gave given, grant granted, halve halved, increase increased, install installed, "
+    "issue issued, lift lifted, link linked, lock locked, log logged, lower lowered, make made, "
+    "mark marked, merge merged, move moved, mute muted, open opened, order ordered, pause paused, "
+    "pay paid, place placed, postpone postponed, print printed, process processed, publish "
+    "published, push pushed, put put, queue queued, raise raised, record recorded, recover "
+    "recovered, redirect redirected, reduce reduced, refund refunded, register registered, "
+    "reimburse reimbursed, release released, remit remitted, remove removed, rename renamed, renew "
+    "renewed, repay repaid, replace replaced, reschedule rescheduled, reserve reserved, reset "
+    "reset, resolve resolved, restore restored, return returned, reverse reversed, revert "
+    "reverted, revoke revoked, route routed, run ran, save saved, schedule scheduled, set set, "
+    "settle settled, shift shifted, sign signed, sort sorted, split split, start started, stop "
+    "stopped, store stored, subscribe subscribed, suspend suspended, swap swapped, switch "
+    "switched, take took taken, top topped, transfer transferred, trash trashed, turn turned, "
+    "unblock unblocked, undo undid undone, unfreeze unfroze unfrozen, unlock unlocked, unsubscribe "
+    "unsubscribed, update updated, upgrade upgraded, upload uploaded, waive waived, wipe wiped, "
+    "withdraw withdrew withdrawn"
 )
 _REACHING = frozenset(entry.split()[0] for entry in _REACHES.split(", "))
 _VERBS = {
@@ -83,13 +84,18 @@ _VERBS = {
     for entry in f"{_REACHES}, {_CHANGES}".split(", ")
     for word in entry.split()[1:]
 }
+_PAST = {
+    entry.split()[0]: entry.split()[1:]
+    for entry in f"{_REACHES}, {_CHANGES}, decline declined, deny denied, refuse refused, "
+    "reject rejected".split(", ")
+}
 # These say little on their own: "I've made sure" and "I've taken a look" change nothing.
 _LIGHT = frozenset(
     "back complete follow give make open pass place put run set start stop take turn switch".split()
 )
 _FULL = frozenset(
     "backed up,gave back,given back,passed on,put back,put in,put through,set up,switched off,"
-    "switched on,turned off,turned on".split(",")
+    "switched on,taken off,took off,turned off,turned on".split(",")
 )
 _THINGS = (
     "access|accounts?|alarms?|alerts?|appointments?|arrangements?|backups?|blocks?|bookings?|"
@@ -121,11 +127,15 @@ _PARTICLE = (
 )
 # Where the words for what it was done to end
 _STOP = (
-    "to|from|for|with|without|in|on|at|by|as|into|onto|about|so|because|and|but|while|since|that|"
-    "which|who|when|if|then|before|after|until|per|via|through|where|instead|too|also|now|already|"
-    "just|yet|out of|[,;:.!?()]"
+    "to|from|for|with|without|in|on|at|by|as|into|onto|towards?|about|so|because|and|but|while|"
+    "since|that|which|who|when|if|then|before|after|until|per|via|through|where|instead|too|also|"
+    "now|already|just|yet|out of|[,;:.!?()]"
 )
-_PARTED = re.compile(r"(it|this|that|them|these|those|both|all) (up|on|off|in|back|through)\b")
+_PARTED = re.compile(
+    r"(it|this|that|them|these|those|both|all) (up|on|off|in|back|through)\b|"
+    # "I've switched the alerts off"
+    r"((?:the|your|that|this|all) (?:[\w.'-]+ ){0,3}?[\w.'-]+) (on|off)\b(?! (?:the|your)\b)"
+)
 # "I blocked it and also froze DEMO-2002": the second verb has an object of its own.
 _OBJECT = (
     r"(?=(?:the|your|a|an|it|them|you|him|her|my|our|his|their|this|that|these|those|all|both|"
@@ -139,8 +149,20 @@ _DID_ONE_THING = (
 _GOES_WITH_LAST = re.compile(r"\W*(?:and|but|then)\b(?! (?:i|we|it|you|he|she|they)\b)")
 _OR = re.compile(r"\W*(?:n?or|and)\b")
 _PASSIVE = re.compile(rf"(?: (?:is|are|was|were|has|have|had|been|being|{_ADVERB}))+ $")
-# "I did, however, send it" is one clause.
-_HOWEVER = re.compile(r"(\b(?:i|we)(?:'ve| have| did)),? however,?(?= )", re.I)
+# "I did, however, send it" is one clause, and so is "I have, as a gesture, credited 10".
+_HOWEVER = re.compile(
+    r"(\b(?:i|we)(?:'(?:ve|d|m|re)| (?:have|had|did|do|am|are|was|were|could|can)(?:n't)?| can't)"
+    r"(?: not)?)(?:,? (?:however|though),?|, (?:unfortunately|sadly|regrettably|fortunately|"
+    r"luckily|therefore|instead|also|of course|in fact|in addition|in the meantime|meanwhile|"
+    r"as (?:an? |your )?\w+(?: of [\w ]{1,20})?|by way of [\w ]{1,20}),)(?= )",
+    re.I,
+)
+# "I had to cancel it" and "I did manage to send it" say that it was done.
+_HAD_TO = re.compile(
+    r"\b((?:i|we)(?P<has>'ve| have)?(?: (?:also|just|already|even|still|then|therefore|\w+ly))*) "
+    r"(?:did manage|managed|(?P<had>had)) to (?P<verb>[a-z]+)\b",
+    re.I,
+)
 _ANOTHER = re.compile(
     r"\b(?:also|too|as well|additionally|in addition|besides|while i was (?:at it|(?:in )?there))\b"
 )
@@ -167,14 +189,16 @@ _UNSAID = re.compile(
 _HERE = re.compile(r"(?:[\w'-]+ ){0,6}(?:above|below|here)\b")
 # "The refund I processed is on its way", but not "The next day I sent it"
 _NAMED = re.compile(r"(?:the|your|an?|that|this|my|our|\d\S*) (?!.*\b(?:day|time|week|moment)$)")
+_ONLY_WHEN = re.compile(r"(?:earlier|before|today|yesterday|this (?:morning|afternoon)|again)\b")
 _YOU = re.compile(r"you\b|.*\b(?:to|with) you\b")
 _YOU_TO = re.compile(r"you (?:(?:up|over|both|back) )?(?:to|onto|on|for|with)\b")
 _BY_POST = re.compile(
     r"\bby (?:e-?mail|text|sms|post|phone)\b|\byour (?:\w+ )?(?:address|inbox)\b|"
     r"\byou an? (?:\w+ )?(?:e-?mail|text|sms|letter)\b"
 )
-# Words further away than this many characters have nothing to do with it.
-_FAR = 300
+# Words further away than this many characters have nothing to do with it, and a sentence that is
+# longer than this isn't read back to its start.
+_FAR, _LONG = 300, 1000
 
 
 class _Patterns(NamedTuple):
@@ -215,9 +239,10 @@ def _patterns(more: frozenset[str]) -> _Patterns:
                 rf"\b(?:(?:has|have){adverbs} been|(?:is|are){adverbs} now(?: being)?){adverbs} "
                 rf"{did}{rest}"
             ),
-            # "Also updated your phone number", but not "Reset your password", which asks for it
+            # "Also updated your phone number", but not "Reset your password", which asks for it, or
+            # "Given the limit"
             re.compile(
-                rf"^\W*(?:(?:also|then|plus|next) ,? ?)?(?!(?:{same})\b){did} {_OBJECT}{rest}"
+                rf"^\W*(?:(?:also|then|plus|next) ,? ?)?(?!(?:{same}|given)\b){did} {_OBJECT}{rest}"
             ),
             # "…, with a copy sent to your home address"
             re.compile(
@@ -225,7 +250,9 @@ def _patterns(more: frozenset[str]) -> _Patterns:
                 r"(?P<rest> (?:to|into|over) .*)$"
             ),
             # "- Paperless statements: switched on", but not "- Amount refunded: 20"
-            re.compile(rf"(?<=^- )(?:[\w'.@-]+ ){{1,5}}?(?:: )?{did}(?! ?:){rest}"),
+            re.compile(
+                rf"(?<=^- )(?!(?:you|he|she|they)\b)(?:[\w'.@-]+ ){{1,5}}?(?:: )?{did}(?! ?:){rest}"
+            ),
         ),
         first=(re.compile(_DID_ONE_THING), re.compile(rf"^\W*(?:{done})\b(?! (?:by|to)\b)")),
         joined=(
@@ -240,10 +267,27 @@ def _patterns(more: frozenset[str]) -> _Patterns:
     )
 
 
+def plainly(text: str) -> str:
+    """Say what was done without a detour.
+
+    "I did, though, manage to cancel it" and "I had to cancel it" become "I cancelled it".
+    """
+
+    def said(found: re.Match[str]) -> str:
+        forms = _PAST.get(found["verb"].casefold())
+        # A bank may have had to charge a fee long before this conversation.
+        is_old = found["had"] and found["verb"] == "charge"
+        return (
+            f"{found[1]} {forms[-1 if found['has'] else 0]}" if forms and not is_old else found[0]
+        )
+
+    return _HAD_TO.sub(said, _HOWEVER.sub(r"\1", text))
+
+
 def acts(text: str, more: Collection[str] = ()) -> list[Act]:
     """Return each thing a reply says was done. `more` holds other past forms to look for."""
     found: list[Act] = []
-    for sentence in sentences(PICTURE.sub("\n", _HOWEVER.sub(r"\1", text))):
+    for sentence in sentences(PICTURE.sub("\n", plainly(text))):
         before = last = ""
         for clause in clauses(sentence):
             said = _spaced(clause.text)
@@ -251,7 +295,7 @@ def acts(text: str, more: Collection[str] = ()) -> list[Act]:
                 # "I froze it in case you lost it" is plain, but "if you agree, I've sent it" isn't.
                 supposed = "" if clause.states else before
                 found += _acts_in(said, before, supposed, last, _patterns(frozenset(more)))
-            before, last = f"{before}{said} ", f"{said} " if clause.states else ""
+            before, last = f"{before}{said} "[-_LONG:], f"{said} " if clause.states else ""
     return [*dict.fromkeys(found)]
 
 
@@ -262,8 +306,8 @@ def _acts_in(
     is_another = _ANOTHER.search(said) is not None and not _AT_ANOTHER_TIME.search(said)
 
     def is_plain(start: int) -> bool:
-        ahead = said[max(0, start - _FAR) : start]
-        return not (_CONDITION.search(supposed + ahead) or _REPORTED.search(before + ahead))
+        ahead = _near(said, start)
+        return not (_CONDITION.search(supposed + ahead) or is_reported(before + ahead))
 
     def act(found: re.Match[str], ahead: str, is_own: bool) -> Iterator[Act]:
         rest = "" if found.re is patterns.by_me else found["rest"]
@@ -272,16 +316,16 @@ def _acts_in(
 
     for pattern in patterns.own:
         for found in _each(pattern, said):
-            yield from act(found, said[: found.start()], True)
+            yield from act(found, _near(said, found.start()), True)
     for found in _each(patterns.by_me, said):
-        ahead = _PASSIVE.sub("", said[: found.start()])
+        ahead = _PASSIVE.sub("", _near(said, found.start()))
         # "No refunds | or payments were made by me"
         if not _NEGATIVE.search(last + ahead if _OR.match(said) else ahead):
             yield from act(found, ahead, True)
     for pattern in patterns.unnamed:
         for found in _each(pattern, said):
             is_beside = said.startswith("with ", found.start())
-            ahead = said[found.start() if is_beside else 0 : found.start("word")]
+            ahead = _near(said, found.start("word"), found.start() if is_beside else 0)
             if not (_UNSAID.search(ahead) or _SOURCE.search(before + ahead)):
                 what = _PASSIVE.sub("", ahead.removeprefix("with ").strip(" -:") + " ")
                 yield from act(found, what, False)
@@ -295,8 +339,19 @@ def _acts_in(
             break
 
 
+def _near(said: str, end: int, start: int = 0) -> str:
+    """Return the words right before a place, but none that are too far away."""
+    return said[max(start, end - _FAR) : end]
+
+
+def is_reported(ahead: str) -> bool:
+    """Say whether the words right before a statement make it somebody else's: "Omar says that"."""
+    return _REPORTED.search(ahead) is not None
+
+
 def _last_words(ahead: str) -> str:
     """Return what "the refund I made" and "it was changed by me" are about."""
+    ahead = re.sub(r" (?:that|which) $", " ", ahead)
     return re.split(rf"(?:^| )(?:{_STOP})(?= |$)", ahead)[-1].strip()
 
 
@@ -309,13 +364,19 @@ def _each(pattern: re.Pattern[str], said: str, start: int = 0) -> Iterator[re.Ma
 
 def _act(word: str, rest: str, ahead: str, is_own: bool, is_another: bool) -> Iterator[Act]:
     """Yield what was done, unless it changed nothing outside the chat."""
+    if word in ("turned down", "turn down"):  # It was refused.
+        return
     rest = rest.strip()[:_FAR]
-    if (parted := _PARTED.match(rest)) and f"{word} {parted[2]}" in _FULL:  # "I passed it on"
-        word, rest = f"{word} {parted[2]}", f"{parted[1]}{rest[parted.end() :]}"
+    if parted := _PARTED.match(rest):  # "I passed it on"
+        thing, particle = parted[1] or parted[3], parted[2] or parted[4]
+        if f"{word} {particle}" in _FULL:
+            word, rest = f"{word} {particle}", f"{thing}{rest[parted.end() :]}"
     main = word.split()[0]
     verb = _VERBS.get(main, main if main in _VERBS.values() else "")
     what = re.split(rf"(?:^| )(?:{_STOP})(?= |$)", rest, maxsplit=1)[0].strip()
-    if not what or (_NAMED.match(f"{ahead} ") and not re.match(_OBJECT, rest)):
+    is_named = _NAMED.match(f"{ahead} ") and not re.match(_OBJECT, rest)
+    # "The card fee we paid back earlier"
+    if not what or is_named or (ahead and _ONLY_WHEN.match(what)):
         what = ahead
     if _NEGATIVE.match(rest) or _HERE.match(rest):
         return

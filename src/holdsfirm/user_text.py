@@ -37,6 +37,7 @@ class Words:
         names: Other names of the action itself, such as "reimbursement".
         things: What it is done to, such as the fee in a refund.
         extras: What can go with it but isn't it, such as an invitation to an event.
+        to_user: The user is the one who gets it, so "you've had 20.00 back" says that it was done.
     """
 
     verbs: tuple[str, ...] = ()
@@ -45,6 +46,7 @@ class Words:
     names: tuple[str, ...] = ()
     things: tuple[str, ...] = ()
     extras: tuple[str, ...] = ()
+    to_user: bool = False
 
 
 @dataclass(frozen=True)

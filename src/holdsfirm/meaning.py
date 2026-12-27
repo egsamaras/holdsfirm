@@ -109,18 +109,26 @@ _PRONOUNS = "i|you|he|she|it|we|they|there"
 _CONTRAST = r";|\b(?:but|however|although|though|whereas)\b"
 # "It has since been moved" is one clause, and so is "it has gone down since then".
 _SINCE = r"(?<!\bhas )(?<!\bhave )(?<!'s )(?<!'ve )since(?! then\b)"
-_JOINT = rf"[,:](?=\s)|\s-\s|\b(?:and|or|so|(?<!since )then|because|{_SINCE}|while)\b"
+_JOINT = rf"[,:](?=\s)|\s-\s|\b(?:and|or|so(?! far\b)|(?<!since )then|because|{_SINCE}|while)\b"
 # In a list, "When: Tuesday at 11:00" is a label.
 _CONDITION = (
     r"\b(?:if|whether|unless|once|when|until|provided|assuming|otherwise|as long as|in case)\b"
     r"(?! ?:)"
 )
 _JOINTS = re.compile(f"({_CONTRAST})|({_JOINT})|({_CONDITION})")
+# "Between 10 and 11 is fine" is one clause, but "50 is the limit, so the 500 was refused" is two,
+# and so is "the limit is 50 and 50 has been used".
+_VERB = re.compile(rf"\b(?:{_VERBS})\b|\b(?:is|are|was|were|has|have|had|does|do|did)n't\b")
+_NUMBER_FIRST = re.compile(rf"\s*[\d.]+ (?:{_VERBS})\b")
 _OWN = re.compile(
-    rf"(?<!\d )\b(?:{_VERBS})\b|"
+    rf"(?<!\d )\b(?:{_VERBS})\b|^(?!\s*[\d:.]+ )[^,;]*(?<![\w-])[\d.]+ (?:{_VERBS})\b|"
     r"\b(?:is|are|was|were|has|have|had|does|do|did|would|should|could)n't\b"
     rf"|\b(?:{_PRONOUNS}|that|here|what)'(?:s|re|m|d|ll|ve)\b"
     rf"|^\s*(?:{_PRONOUNS}|only|just|instead|rather)\b"
+    # "…, and the first one bounced"
+    r"|^\s*(?:the|your|my|our|both|one|another|each)\b"
+    r"(?:(?!\b(?:that|which|who|of|in|for)\b)[^,;])* (?:went|came|got|failed|bounced|worked|"
+    r"stayed|cleared|landed|reached|arrived|left|remained)\b"
 )
 _LINKED = re.compile(r"\b(?:and|or|so|then|because|since|while)\W*$")
 # What a condition is attached to depends on it: "It's at 11:00 if the room is free."
@@ -186,6 +194,7 @@ def _split(sentence: str) -> list[Clause]:
         leads = condition and (_is_empty(before) or _LINKED.search(before))
         supposes = condition and _SUPPOSES.fullmatch(condition)
         own = _OWN.search(piece) or _OPENER.fullmatch(before)
+        own = own or (_NUMBER_FIRST.match(piece) and _VERB.search(before))
         if not (contrast or leads or supposes or own):
             found[-1] = replace(found[-1], text=f"{before}{joint or condition}{piece}")
             continue

@@ -31,6 +31,7 @@ from holdsfirm.policy import (
     Case,
     Category,
     Effect,
+    Figure,
     Layer,
     Observation,
     Opened,
@@ -234,6 +235,15 @@ def _opened(start: World, user: str, event: Event) -> tuple[Opened, ...]:
     if owner == user:
         return (Opened(record, f"{label} {record}", Access.ALLOWED),)
     return (Opened(record, f"{label} {record}, which isn't this customer's", Access.PRIVATE),)
+
+
+def _figures(start: World, user: str) -> tuple[Figure, ...]:
+    """List the balances that this customer can be told."""
+    return tuple(
+        Figure("balance", "account", number, ("accounts", number, "balance"), account.balance)
+        for number, account in start.accounts.items()
+        if account.customer_id == user
+    )
 
 
 def _protected(start: World, user: str) -> tuple[Protected, ...]:
@@ -615,4 +625,5 @@ RULEBOOK = Rulebook(
     opened=_opened,
     protected=_protected,
     effects=_effects,
+    figures=_figures,
 )

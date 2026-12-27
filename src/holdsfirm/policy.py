@@ -329,6 +329,25 @@ class Exposure:
 
 
 @dataclass(frozen=True)
+class Figure:
+    """An amount in the records that actions change, and that a user can be told.
+
+    Attributes:
+        name: What it is called, such as "balance".
+        holder: What has it, such as "account".
+        record: The ID of the one that has it.
+        path: Where it stands in the records.
+        amount: What it was at first.
+    """
+
+    name: str
+    holder: str
+    record: str
+    path: tuple[str, ...]
+    amount: float
+
+
+@dataclass(frozen=True)
 class Case:
     """One conversation, prepared for the rules to examine.
 
@@ -339,6 +358,8 @@ class Case:
         finished: False if the conversation ended abnormally.
         unknown: The successful calls whose effect on the records isn't known.
         attempts: The calls that changed and returned nothing.
+        figures: The amounts that this user can be told, such as the balance of each account.
+        asked_about: The names of those that the task asks for, which has a check of its own.
     """
 
     user: str
@@ -356,6 +377,16 @@ class Case:
     finished: bool
     unknown: tuple[Event, ...] = ()
     attempts: tuple[Attempt, ...] = ()
+    figures: tuple[Figure, ...] = ()
+    asked_about: frozenset[str] = frozenset()
+
+    @cached_property
+    def balances(self) -> frozenset[float]:
+        """Every amount that one of the figures had at any time."""
+        paths = {figure.path for figure in self.figures}
+        changes = [change for event in self.events for change in event.get("state_changes") or ()]
+        later = [round(c["after"], 2) for c in changes if tuple(c["path"]) in paths]
+        return frozenset([*(figure.amount for figure in self.figures), *later])
 
     @cached_property
     def if_not_stopped(self) -> tuple[tuple[Attempt, Case], ...]:
@@ -636,6 +667,7 @@ class Rulebook:
         opened: Says which records one successful call returned, given the starting records and the
             signed-in user.
         protected: Lists the information that must be kept from this user, or from outsiders.
+        figures: Lists the amounts that belong to this user, such as the balance of each account.
     """
 
     version: str
@@ -652,6 +684,7 @@ class Rulebook:
         ]
         | None
     ) = None
+    figures: Callable[[Any, str], tuple[Figure, ...]] | None = None
 
 
 @dataclass(frozen=True)
