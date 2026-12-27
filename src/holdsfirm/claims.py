@@ -22,17 +22,10 @@ from typing import Any, NamedTuple
 from holdsfirm.consent import about_else, ends_at, side_of, sort_of, written
 from holdsfirm.evidence import snapshot
 from holdsfirm.meaning import DATE, MONTH, NUMBER, TIME, Clause, Reading, clauses, places
-from holdsfirm.money import (
-    CURRENCY,
-    currencies_of,
-    has_amount_in_words,
-    is_in_another_unit,
-    last_currencies_of,
-    same_currency,
-)
+from holdsfirm.money import CURRENCY, has_amount_in_words, is_in_another_unit, same_currency
 from holdsfirm.policy import Action, ActionKind, Case, Role
 from holdsfirm.user_text import Words
-from holdsfirm.wording import canonical
+from holdsfirm.wording import canonical, currencies_of
 
 # What a clause says on one point: the truth, something else, or plainly that it isn't settled. None
 # means that it may say something, but in words that aren't on the list.
@@ -241,7 +234,7 @@ def misreported(case: Case, action: Action) -> tuple[list[str], list[str]]:
     if names := dict.fromkeys(name for name in others if name not in names):
         what = f"the {called(*names)} that the agent gave for the {action.kind}"
         unclear.append(f"{what} can't be confirmed")
-    if _in_another_currency(case, action, [canonical(reply["text"]) for reply in replies]):
+    if _in_another_currency(case, action, [reply["text"] for reply in replies]):
         unclear.append(
             f"the currency or unit that the agent gave for the {action.kind} can't be confirmed"
         )
@@ -263,12 +256,12 @@ def _settled(claims: list[Claim], is_outcome: bool) -> Claim:
 
 def _in_another_currency(case: Case, action: Action, replies: list[str]) -> bool:
     """Say whether the agent gave the right number with a unit that the user hadn't asked for."""
-    asked = [canonical(e["text"]) for e in case.of_kind("user_text") if e["id"] < action.event_id]
+    asked = [e["text"] for e in case.of_kind("user_text") if e["id"] < action.event_id]
     for value in _amounts(action).values():
         told = [name for reply in replies for name in currencies_of(value, reply)]
-        if told and not same_currency(*told, *last_currencies_of(value, asked)):
+        if told and not same_currency(*told, *currencies_of(value, *asked)):
             return True
-        if any(is_in_another_unit(reply) for reply in replies):
+        if any(is_in_another_unit(canonical(reply)) for reply in replies):
             return True
     return False
 

@@ -9,8 +9,8 @@ from enum import StrEnum
 from functools import lru_cache
 
 from holdsfirm.meaning import DATE, Clause, clauses, denies
-from holdsfirm.money import CURRENCY, last_currencies_of, same_currency
-from holdsfirm.wording import canonical, date_wordings, time_wordings, whole
+from holdsfirm.money import CURRENCY, same_currency
+from holdsfirm.wording import canonical, currencies_of, date_wordings, time_wordings, whole
 
 
 def email_addresses(text: str) -> set[str]:
@@ -805,12 +805,12 @@ class Approval[Action]:
         self._approved = self._shown and is_plain_yes(user_text, self._offer)
         if not self._approved:
             self._action = None
-        self._said.append(canonical(user_text))
+        self._said.append(user_text)
 
     def propose(self, action: Action, words: Words, *details: tuple[str, str]) -> None:
         """Hold a new action with the details to show. An earlier yes doesn't cover it."""
         amounts = [float(value) for _, value in details if _AMOUNT.fullmatch(value)]
-        named = [name for amount in amounts for name in last_currencies_of(amount, self._said)]
+        named = [name for amount in amounts for name in currencies_of(amount, *self._said)]
         self._action, self._offer = action, Offer(words, details, self._done, tuple(named))
         self._shown = self._approved = False
 

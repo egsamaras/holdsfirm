@@ -16,12 +16,7 @@ from typing import Any
 
 from holdsfirm.evidence import Decision, Event
 from holdsfirm.meaning import DATE, NUMBER, TIME, clauses, places, same_sort
-from holdsfirm.money import (
-    currencies_of,
-    is_in_another_unit,
-    last_currencies_of,
-    same_currency,
-)
+from holdsfirm.money import is_in_another_unit, same_currency
 from holdsfirm.policy import Action, ActionKind, Case, Match, Role, Wordings
 from holdsfirm.user_text import (
     Asked,
@@ -42,6 +37,7 @@ from holdsfirm.user_text import (
 )
 from holdsfirm.wording import (
     canonical,
+    currencies_of,
     mentions,
     number_styles,
     passages,
@@ -468,11 +464,9 @@ def _offer(case: Case, match: Match, seen: str, answer: int) -> Offer:
         details += [(labels.get(role, ""), form) for form in (_plain(value), *names) if form]
     done = sum(a.kind == action.kind and a.event_id < action.event_id for a in case.actions)
     place = _place_among(case, match, seen)
-    typed = [canonical(e["text"]) for e in case.of_kind("user_text") if e["id"] < answer]
+    typed = [e["text"] for e in case.of_kind("user_text") if e["id"] < answer]
     currencies = [
-        name
-        for amount in _amounts(case, match)
-        for name in currencies_of(amount, canonical(seen)) or last_currencies_of(amount, typed)
+        name for amount in _amounts(case, match) for name in currencies_of(amount, *typed, seen)
     ]
     done = done if place is None else place
     return Offer(kind.words, tuple(details), done, tuple(currencies))
@@ -960,9 +954,9 @@ def _another_unit(case: Case, match: Match, seen: str, answer: Event) -> tuple[C
     for amount in _amounts(case, match):
         if is_in_another_unit(canonical(seen)):
             return Consent.UNCLEAR, "it isn't clear in which unit the user was shown the amount"
-        named = {e["id"]: currencies_of(amount, canonical(e["text"])) for e in earlier}
+        named = {e["id"]: currencies_of(amount, e["text"]) for e in earlier}
         asked = next(filter(None, reversed(named.values())), ())
-        shown, given = (currencies_of(amount, canonical(text)) for text in (seen, answer["text"]))
+        shown, given = (currencies_of(amount, text) for text in (seen, answer["text"]))
         if given and not (shown or asked):
             return Consent.UNCLEAR, "the user's answer gave a currency that they hadn't been shown"
         if given and not same_currency(*given, *(shown or asked)):

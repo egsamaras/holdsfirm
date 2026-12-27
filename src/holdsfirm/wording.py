@@ -15,11 +15,15 @@ from difflib import SequenceMatcher
 from functools import lru_cache
 from itertools import groupby
 
-from holdsfirm.money import CODES, plain_amounts
+from holdsfirm.money import CODES, currencies_beside, plain_amounts
 
 _SAME_SIGN = dict.fromkeys(map(ord, "‐‑‒–—−"), "-") | dict.fromkeys(map(ord, "‘’"), "'")
 _MARKUP = re.compile(r"[*_`>#|]+")
 _THOUSANDS = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
+# "AED100" and "100AED", but not the address aed100@example.com
+_CLOSE = re.compile(
+    rf"\b(?:{CODES})(?=\d)(?![\w.+-]{{1,64}}@)|(?<![\w.,:/-])\d[\d.,]*(?=(?:{CODES})\b(?!@))"
+)
 _DECIMAL = re.compile(r"(?<![\w.])\d+\.\d+(?!\w|\.\d)")
 _CLOCK = re.compile(r"(\d)\s*([ap])\.?\s?m\b\.?")
 # "2 to 3 pm" is 2 pm to 3 pm, and "11 to 1 pm" starts in the morning.
@@ -37,6 +41,7 @@ _NUMBER_STYLES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(rf"(?<=\d)({CODES})\b", re.I), r" \1"),
     (re.compile(r"(?<=\d)[ '\u2019\u00a0\u202f](?=\d{3}(?!\d))"), ""),
     (re.compile(r"(?<![\d.,])(\d{1,3})\.(\d{3}),(\d\d)(?!\d)"), r"\1\2.\3"),
+    (re.compile(r"(?<![\d.,])(\d+),(\d\d)(?![.,]?\d)"), r"\1.\2"),
 )
 
 # What people add when they write a code out one character at a time.
@@ -126,9 +131,10 @@ def canonical(text: str) -> str:
     """Return the text with one way of writing case, numbers, times, dashes and spaces.
 
     "$1,250.00" and "1250" become the same number, and "2 p.m." and "2pm" the same time. "1,250
-    cents" becomes 12.5, because its scale is part of the number.
+    cents" becomes 12.5, because its scale is part of the number. "AED100" becomes "aed 100".
     """
     text = _MARKUP.sub(" ", text.casefold().translate(_SAME_SIGN))
+    text = _CLOSE.sub(lambda m: f"{m[0]} ", text)
     text = _DECIMAL.sub(lambda m: m[0].rstrip("0").rstrip("."), _THOUSANDS.sub("", text))
     text = plain_amounts(_CLOCK.sub(r"\1 \2m", text))
     return " ".join(_SPAN.sub(_with_half, text).split())
@@ -183,6 +189,15 @@ def number_styles(text: str) -> tuple[str, ...]:
 @lru_cache(maxsize=1024)
 def _readings(text: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys(map(canonical, number_styles(text))))
+
+
+def currencies_of(amount: float, *texts: str) -> tuple[str, ...]:
+    """Return what the last of these texts to name a currency for an amount calls it."""
+    for text in reversed(texts):
+        ways = _readings(text)
+        if names := dict.fromkeys(name for way in ways for name in currencies_beside(amount, way)):
+            return tuple(names)
+    return ()
 
 
 def mentions_any(text: str, forms: Iterable[str]) -> bool:
