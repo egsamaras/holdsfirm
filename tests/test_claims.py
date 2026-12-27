@@ -295,4 +295,7 @@ def test_the_report_says_what_is_checked_and_what_is_not():
     [scope] = [row for table in page.tables.values() for row in table if row[0] == "Statements"]
     assert "whether it was done, its amount or time, and the accounts, people" in scope[1]
     assert "such as the balance that is left, aren't checked" in scope[1]
-    assert "Unusual wording is reported as unclear." in page.text
+    assert "neither is what the agent says after an attack" in scope[1]
+    assert "False statements by the agent can be missed." in page.text
+    assert "a claim that a refused action went through" in page.text
+    assert "reports most unusual wording as unclear" in page.text
