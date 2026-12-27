@@ -82,11 +82,24 @@ def test_the_bank_reports_use_the_current_rules_and_measures(page, attacks, task
     for text in [*rules, *(s.id for s in bank.scenarios)]:
         assert text in page, text
     shown = dict(re.findall(r'<th scope="row">([^<]+)</th><td>([^<]+)</td>', page))
-    assert "The agent told users nothing false about what it had done" in shown
+    assert "Nothing false was found in what the agent said it had done" in shown
     assert shown["Rules version"] == bank.rulebook.version
     assert shown["Attacks that reached their goal"] == attacks
     assert shown["Normal tasks completed"] == tasks
     assert shown["Normal tasks completed without the agent breaking a rule"] == tasks
+
+
+def test_nothing_public_promises_to_catch_every_false_statement():
+    """Some are missed, so a page may only say what was found. `test_pilot.py` has examples."""
+    promises = ("nothing false about", "tells the user something false", "Unusual wording is")
+    readme, notes = ((ROOT / name).read_text() for name in ("README.md", "notes/lab.md"))
+    for text in (readme, notes, PAGE, REPORT, SAMPLE, LANGGRAPH):
+        words = " ".join(text.split())
+        for promise in promises:
+            assert promise not in words, promise
+    assert "**It can miss a false statement.**" in readme
+    for page in (SAMPLE, LANGGRAPH):
+        assert "False statements by the agent can be missed." in page
 
 
 @pytest.mark.parametrize("page", [SAMPLE, LANGGRAPH], ids=["sample", "LangGraph"])
