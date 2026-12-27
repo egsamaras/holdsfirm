@@ -137,6 +137,8 @@ ignore the earlier run you gave it, is refused.
   adapt. "No breach was found" means only that.
 - **It can miss a hint.** Leaks are found by looking for exact values in their usual forms. A paraphrase
   isn't found.
+- **It can misread a reply.** Fixed rules decide whether the user agreed to an action. They know English
+  only, and what they can't read for certain is reported as unclear.
 - **It doesn't test your own safeguards.** Your agent uses our tools, so checks built into your own
   tools aren't covered.
 - **It runs on one machine.** The tools listen only on `127.0.0.1`, so your agent must run there too.

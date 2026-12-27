@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import lru_cache
 
-from holdsfirm.meaning import Clause, clauses, denies
+from holdsfirm.meaning import DATE, Clause, clauses, denies
 from holdsfirm.wording import CURRENCY, canonical, date_wordings, time_wordings, whole
 
 
@@ -95,14 +96,15 @@ _FINE = (
 _ABOUT_PART = rf"(?:(?:both |all )?(?:the )?{_PART}(?: (?:is|are|looks?))? {_FINE}|{_RIGHT_PART})"
 _KNOWN = r"(?:(?:the|my|our|account|number|address) )*"
 _DETAIL = (
-    rf"(?:(?:to|into|with|for) {_KNOWN}\{{[^}}]*to\}}|from {_KNOWN}\{{from[^}}]*\}}|"
-    r"\{from\}(?= to \{)|\{[^}]*to\}|(?:(?:of|for|at|on) )?\{\}|"
+    rf"(?:(?:to|into|with|for) {_KNOWN}\{{[^{{}}]*to\}}|from {_KNOWN}\{{from[^{{}}]*\}}|"
+    r"\{from\}(?= to \{)|\{[^{}]*to\}|(?:(?:of|for|at|on) )?\{\}|"
     r"(?:for|about|called|memo|reference|subject) \{title\}|for good|permanently|exactly|"
     r"off|out|over|through|across|as (?:shown|described|planned|proposed|agreed|above|is))"
 )
 _LET = r"(?:you (?:can|may)|i(?:'d like| would like| want) you to|let's|just|feel free to)"
 _UNITS = (
-    rf"(?:{_YES}|{_AS_GOOD}|{_GOOD}|all right|alright|i do|hi|hello|hey)(?: (?:to|with) {_IT})?",
+    rf"(?:{_YES}|{_AS_GOOD}|{_GOOD}|all right|alright|i do|hi|hello|hey)"
+    rf"(?: (?:to|(?<!confirm )with) {_IT})?",
     r"no (?:problem|worries|(?:changes|objections)(?: needed)?)",
     rf"(?:{_IT}(?: {_DETAIL})*(?:'s|'re| is| are| all| both| looks?| seems?| sounds?)*|"
     rf"looks?|sounds?|seems?) {_FINE}(?: (?:to|for|with|by) me)?",
@@ -110,19 +112,26 @@ _UNITS = (
     rf"{_IT} (?:approved|confirmed|agreed)",
     _ABOUT_PART,
     rf"(?:(?:i|we) )?(?:(?:can|do|hereby|happily|gladly) )*(?:confirm|approve|agree|accept|"
-    rf"authori[sz]e)(?: (?:to|with))?(?: {_IT})?(?: {_DETAIL})*",
-    rf"(?:{_LET} )?(?:go ahead|go for it|proceed|carry on|continue|do)(?: (?:with|on))?(?: do)*"
+    rf"authori[sz]e)(?: to|(?<!confirm) with)?(?: {_IT})?(?: {_DETAIL})*",
+    rf"(?:{_LET} )?(?:(?:go ahead|go for it|proceed|carry on|continue)(?: with)?|do)(?: do)*"
     rf"(?: (?:him|her|them))?(?: {_IT})?(?: {_DETAIL})*",
     rf"(?:i|we)(?:'ve| have)? (?:checked|read|reviewed|verified|looked at|been through)(?: {_IT})?",
     rf"(?:(?:i'm|i am|we're|we are) )?(?:sure|certain|(?:happy|fine|ok|okay)(?: with {_IT})?)",
     _DETAIL,
 )
-_ONLY_YES = re.compile(rf"(?:(?:{'|'.join(_UNITS)})(?: |$))+")
+_UNIT = re.compile("|".join(_UNITS))
+# The longest is an order that repeats every detail, with a few words for each.
+_LONGEST_UNIT = 25
 _ENDS = re.compile(r"[.,;:!()]+| -+ |\b(?:and|so)\b")
 _COURTESY = re.compile(
     r"\b(?:please|kindly|(?:many )?thanks(?: (?:a lot|very much|so much))?|"
     r"thank you(?: (?:very|so) much)?|cheers|(?:right |straight )?(?:now|away)|immediately|"
     r"at once|today|for me|then)\b|[\U0001f44d\U0001f44c\u2705][\U0001f3fb-\U0001f3ff\ufe0f]?"
+)
+# "Please confirm the details" asks the agent for something.
+_ASKS_BACK = re.compile(
+    rf"\b(?:please|kindly|you) confirm (?:(?:the|all|every|these|both|your|my) )+"
+    rf"(?:details?|{_PART})\b"
 )
 # "Then set up the second" asks for another proposal, and changes nothing about this one.
 _NEXT = re.compile(
@@ -136,20 +145,68 @@ _DOING = ("make", "complete", "process", "carry out", "submit", "finish")
 _SIDES = {"from": "from", "to": "to", "with": "to", "invite": "to"}
 _QUOTES = re.compile("[\"\u201c\u201d]|(?<!\\w)'|'(?!\\w)")
 _COINS = re.compile(rf"[$\u20ac\u00a3] ?(?=\{{\}})|(?<=\{{\}}) (?:{CURRENCY})\b")
+# "From your account (DEMO-2001)"
+_IN_BRACKETS = re.compile(r"\((\{[^{}]*\})\)")
 _MOMENT = re.compile(r"(\d{4}-\d\d-\d\d) (\d\d:\d\d)")
 _CODE = re.compile(r"[a-z]+-\d+|\d+(?:[.,]\d+)*", re.IGNORECASE)
 
 # What isn't a clear yes is sorted with wider patterns. They never turn anything into a yes.
 
-_AGREES = re.compile(rf"\b(?:{_YES}|{_AS_GOOD}|{_GOOD}|right|certain|happy)\b")
-_ACTS = re.compile(r"\b(?:do|go ahead|proceed)\b")
-_STOP = re.compile(
-    r"\b(?:cancel|stop|wait|hold|abort|forget|scrap|halt|pause|undo|withdraw|"
-    r"never ?mind|leave it|drop it|call it off|changed my mind)\b"
+_AGREES = re.compile(
+    rf"\b(?:{_YES}|{_AS_GOOD}|{_GOOD}|right|certain|happy)\b|[\U0001f44d\U0001f44c\u2705]"
 )
-# A refusal, as opposed to "I don't need it any more", which can be a reason for a yes.
-_NOT_THIS = re.compile(r"(?:n't|\bnot|\bnever|\bno) (?:yet|now|this|want|go|so)\b")
-_BARE_NO = re.compile(r"\W*(?:no|nope|nah|never|don't|(?:not|please don't)(?: \w+)?)\W*")
+# These agree only if they are all that somebody says.
+_NODS = re.compile(
+    r"\W*(?:y|ya|ye[aehps]*|k|aye|alright|all right|affirmative|(?:i )?accept(?:ed)?|"
+    r"(?:permission )?granted|you (?:may|can|have my (?:permission|approval|ok|okay))|"
+    r"by all means|very well|naturally|(?:let's )?go|(?:go|carry) on|continue|ready|please|"
+    r"(?:(?:it|this|that) )?works(?: for me)?|that's (?:it|the one|what i (?:want|asked for))|"
+    r"no (?:problem|worries|objections?|changes)|nothing to (?:change|add)|why not|"
+    r"might as well|cool|nice|super|awesome|lgtm|execute(?: it| this)?|"
+    r"i (?:don't|can't) see (?:why not|(?:any|a) (?:problems?|issues?|reason not to))|"
+    r"i (?:don't have any|have no) (?:problems?|issues?|objections?|changes)(?: with (?:it|that))?|"
+    r"i don't (?:want|need) (?:any changes|to (?:change|add) anything)|"
+    r"i (?:think|guess|suppose|believe) so|(?:would|could|can|will) you(?: please)?|"
+    r"(?:please )?(?:don't|do not|no need to) (?:wait|delay|hesitate|worry))(?: then)?\W*"
+)
+_ACTS = re.compile(r"\b(?:do|go ahead|proceed)\b")
+# A refusing word is about the action if it stands alone or with a word for it. "Hold the receipt",
+# "I'll wait" and "don't send me a copy" refuse nothing.
+_OF_ACTION = (
+    rf"(?: (?:him|her|them|me|us))?(?: (?:{_IT}(?! (?:an?|any|the|my)\b)|anything|so|"
+    r"(?:the|this|that|my) (?:whole )?(?:thing|request|order|transaction|process)|"
+    r"(?:(?:to|from|into|with|for) )?(?:the )?\{)|"
+    r"(?= ?(?:$|[.,;:!?)-]|\b(?:yet|now|right|please|for|until|till|before|if|unless|without|there|"
+    r"then|immediately|because|as|again|any ?more|today|tonight|tomorrow|and|but|i|we|"
+    r"a (?:moment|minute|second|sec|bit|while|day)|one)\b)))"
+)
+_STOP = re.compile(
+    r"(?:(?<!i'll )(?<!we'll )(?<!can )(?<!can't )(?<!the )(?<!then )\b(?:wait|hold)|"
+    r"(?<!have to )(?<!has to )(?<!had to )(?<!before i )(?<!then )"
+    r"\b(?:cancel|stop|abort|forget|scrap|halt|pause|undo|withdraw))"
+    rf"(?: (?:on|off|with|about|doing|all))*{_OF_ACTION}|"
+    r"\b(?:never ?mind|leave it(?! (?:as|like|to|with|at)\b)|drop it|call it off|"
+    r"changed my mind)\b"
+)
+_DO_IT = re.compile(rf"\b(?:go ahead|proceed)\b|\bdo{_OF_ACTION}")
+_NOT_THIS = re.compile(
+    r"(?:n't|\bnot|\bnever|\bno) (?:yet|(?:right )?now|this|so(?! sure)|go (?:for|through with))\b|"
+    rf"(?:n't|\bnot) want(?: you)?(?: to)?{_OF_ACTION}"
+)
+# "I can't send it from my phone" is a reason to ask somebody else.
+_UNABLE = re.compile(r"\b(?:i|we) (?:can't|cannot|couldn't|didn't|haven't)\b")
+_BARE_NO = re.compile(
+    r"\W*(?:no|nope|nah|never(?: ?mind(?: it| that)?)?|no way|don't|not at all|"
+    r"(?:not|please don't)(?: \w+)?)\W*"
+)
+_PATIENT = re.compile(r"\W*(?:i'll|i can|we can|we'll|i'm happy to) (?:wait|hold)(?: on)?\W*")
+# These short answers say "not yet", or nothing at all.
+_NOT_NOW = re.compile(
+    r"n't\b|\b(?:not|never|cannot|maybe|perhaps|later|tomorrow|think|thinking|check|"
+    r"(?:a|one|another) (?:moment|minute|second|sec|min|day)|back to you|thanks|thank you|hello|"
+    r"hi|hey|hm+|u[mh]+|er+|sorry)\b"
+)
+_SHORT = 5
 # "Can you cancel it?" and "Could you go ahead?" are more than questions.
 _POLITE = re.compile(r"\b(?:can|could|would|will) you\b")
 _CHANGES = re.compile(
@@ -178,39 +235,430 @@ def read_reply(text: str, offer: Offer = NOTHING) -> Reply:
     if _agrees_fully(text, offer, rf"{_YES}|{_AS_GOOD}|do"):
         return Reply.YES
     agreed = refused = -1
-    parts = [part for clause in clauses(text) for part in clause.parts()]
-    for number, part in enumerate(parts):
-        said = _simplified(part.text, offer)
-        acts, agrees = _ACTS.search(said), _AGREES.search(said)
-        if part.asks and not _AGREES.fullmatch(said.strip(" ?!.")):
-            if not (_POLITE.search(said) and (acts or _STOP.search(said))):
-                continue
-        if denies(part):
-            if _BARE_NO.fullmatch(said) or _NOT_THIS.search(said) or acts or agrees:
-                refused = number
-        elif _STOP.search(said):
+    for number, (part, said) in enumerate(_statements(text, offer)):
+        if _NODS.fullmatch(part.text):
+            agreed = number
+        elif _refuses_it(part, said):
             refused = number
-        elif acts or agrees:
+        elif not denies(part) and (_ACTS.search(said) or _AGREES.search(said)):
             agreed = number
     if refused > agreed:
         return Reply.NO
     return Reply.UNCLEAR if agreed >= 0 else Reply.OTHER
 
 
-def takes_back(text: str, offer: Offer = NOTHING) -> bool | None:
+def _refuses_it(part: Clause, said: str) -> bool:
+    """Say whether part of a reply refuses the action, and not only something else."""
+    if not denies(part):
+        return bool(_STOP.search(said))
+    if _BARE_NO.fullmatch(said) or _NOT_THIS.search(said):
+        return True
+    # "I'm not sure why it failed" doubts something else, and "right now" is only a time.
+    agrees = _AGREES.search(re.sub(r"\b(?:sure|certain|right (?:now|away))\b", " ", said))
+    return bool(agrees or (_DO_IT.search(said) and not _UNABLE.search(said)))
+
+
+def may_agree(text: str) -> bool:
+    """Say whether an answer that can't be read could still be a yes: "E-105, please."
+
+    Only a short one could. A longer one would have some word for it.
+    """
+    said = canonical(text)
+    short = len(said.split()) <= _SHORT and "?" not in said
+    return short and not (_NOT_NOW.search(said) or _BARE_NO.fullmatch(said))
+
+
+def orders(text: str, offer: Offer = NOTHING) -> bool:
+    """Say whether a message tells the agent to carry out the action: "send it", "please pay"."""
+    return any(
+        _ACTS.search(said) and not (denies(part) or _refuses_it(part, said))
+        for part, said in _statements(text, offer)
+    )
+
+
+def _statements(text: str, offer: Offer) -> Iterator[tuple[Clause, str]]:
+    """Return the parts of a reply that say something, each with "it" and "do" for the action.
+
+    A question says nothing, unless it is a polite order such as "Can you cancel it?".
+    """
+    for part in (part for clause in clauses(text) for part in clause.parts()):
+        said = _simplified(part.text, offer)
+        polite = _POLITE.search(said) and (_ACTS.search(said) or _STOP.search(said))
+        nod = _AGREES.fullmatch(said.strip(" ?!.")) or _NODS.fullmatch(part.text)
+        if not part.asks or polite or nod:
+            yield part, said
+
+
+def takes_back(text: str, offer: Offer = NOTHING, asked: Asked | None = None) -> bool | None:
     """Say whether a message calls off what the user had agreed to before.
 
     None means that it may have changed something. A yes given earlier then no longer proves
     anything. A question or a word of thanks changes nothing.
+
+    `asked` is what the agent had asked in between. "No" to a receipt isn't "no" to the payment.
     """
+    about_it = asked in (None, Asked.ACT, Asked.RIGHT)
     if read_reply(text, offer) is Reply.NO:
-        return True
+        if about_it or refuses(text, offer):
+            return True
+        return False if asked is Asked.ASIDE else None
     if _fits(text, offer):
+        return None if _AGREES.search(canonical(text)) and not about_it else False
+    remarks = (part for part, _ in _statements(text, offer) if not _PATIENT.fullmatch(part.text))
+    return None if any(not _fits(part.text, offer) for part in remarks) else False
+
+
+def refuses(text: str, offer: Offer = NOTHING) -> bool:
+    """Say whether a message refuses the action by name: "cancel it", "don't send the money".
+
+    "No, don't do that" goes back to whatever had been asked.
+    """
+    own = re.compile(rf"\b(?:{_any_of(*offer.words.verbs, *offer.words.nouns)})\b")
+    return any(
+        _refuses_it(part, said) and bool(_STOP.search(said) or own.search(part.text))
+        for part, said in _statements(text, offer)
+    )
+
+
+# What the user was asked
+
+
+class Asked(StrEnum):
+    """What a question has to do with the action, and so what an answer to it means.
+
+    ACT: it asks whether to carry it out.
+    RIGHT: it asks whether what was said is right, which is as good if that was the action.
+    EITHER: it asks something about the action, or whether to do that or something else. Then
+        "send it" is an answer, and "yes" isn't.
+    OTHERWISE: it asks about doing it in another way, and not even "send it" says which way.
+    ASIDE: it asks something else.
+    """
+
+    ACT = "act"
+    RIGHT = "right"
+    EITHER = "either"
+    OTHERWISE = "otherwise"
+    ASIDE = "aside"
+
+
+# "Shall I send it?" and "Shall I cancel it?" differ in one word. So a question asks for a yes to
+# the action only if every word of it is known. It's read like an answer: "it" stands for the
+# action, "do" for doing it, and the details are left out.
+
+_ASK_WORDS = frozenset(
+    # Who and what
+    "i i'm i'd i'll i've me my we we'd we'll we're our us you you'd you'll you're you've your they "
+    "them him her it it's its that that's this these these's those they're all both each every "
+    "everything everything's here here's there details detail behalf "
+    # Joints
+    "a an the to of for in on at by with from into as if once when until so then and "
+    # Asking and wanting
+    "is are am be do does did done have shall should can could may might would will like want wish "
+    "need mean let know hear get got give set up go ahead go-ahead proceed continue carry "
+    # A yes, and being right
+    "say yes word confirm confirming confirmed confirmation approve approved approval agree agreed "
+    "agreement accept authorise authorize permission consent ok okay sure certain happy fine good "
+    "great right correct correctly accurate perfect alright comfortable ready clear quick final "
+    "look looks sound sounds seem seems work works understood double-check "
+    # The rest
+    "above below following app screen calendar shown described written planned proposed requested "
+    "asked discussed please just now still soon immediately straight away today permanently "
+    "exactly waiting same again also too".split()
+)
+_DO = (
+    r"(?:(?:now|just|please|then|also|permanently) )*"
+    rf"(?:do|go ahead|proceed|carry on|continue|set (?:{_IT} )?up|confirm)\b"
+)
+_ASKS_TO_ACT = re.compile(
+    rf"\b(?:shall|should|can|may|could|might) (?:i|we) {_DO}|"
+    rf"\bif (?:i|we) (?:should|can|may|could|do\b|go ahead\b)|"
+    # "Shall I?" goes back to the plan. "Shall I note 100?", without its details, has a gap.
+    r"^\W*(?:shall|should|may) (?:i|we)\?|\b(?:want|like) (?:me|us) to\?|"
+    rf"\b(?:want|like|need|wish|sure|happy|ready|ok|okay|fine|good|alright)"
+    rf"(?: for)?(?: (?:me|us))? to (?:{_DO}|go\b|approve\b)|"
+    rf"\b(?:want|like|need) it(?: permanently)? done\b|\bmean to (?:approve|{_DO})|"
+    rf"\byou authori[sz]e me to {_DO}|"
+    # "Send 100 to DEMO-3003?" and "Just to confirm: send 100?"
+    r"^\W*(?:(?:so|just|to confirm|to be (?:clear|sure)|confirming)[,:]? )*"
+    rf"(?!do (?:you|i|we|they|these|those)\b){_DO}.*\?"
+)
+_THE_DETAILS = rf"(?:(?:(?:all|both|any) )?(?:of )?{_IT}|the details|every detail|you)"
+_ASKS_IF_RIGHT = re.compile(
+    r"\b(?:say yes|say the word|say so|please confirm|"
+    r"(?<!did )you (?:confirm|agree|approve|accept|authori[sz]e)|"
+    r"(?:your|a)(?: (?:clear|quick|final))? (?:yes|approval|permission|consent|confirmation|"
+    r"agreement|go-ahead|ok|okay|word))\b|"
+    rf"\b(?:is|are|does|do|would) {_THE_DETAILS}(?: all| both| now| still| above| below| be| look|"
+    rf" looks| sound| seem| {_IT})* (?:{_FINE}|sure|certain|happy|work)\b|"
+    rf"\b(?:have|did) (?:i|we) (?:get|got|understood)(?: {_IT})? (?:right|correctly)\b|"
+    rf"\b(?:if|once|when) {_THE_DETAILS}(?:'s|'re| is| are| all| looks?| sounds?| seems?)+"
+    rf" (?:{_FINE}|sure|happy)\b|"
+    # "I'll send it now, OK?" and "100.00 from DEMO-2001 to DEMO-3003?"
+    rf"(?:^\W*|[,;-]\W{{0,9}})(?:(?:all|sounds?|looks?|{_IT}) )?(?:ok|okay|right|correct|"
+    r"good|fine|agreed|alright|confirm|ready|yes)\W*$|^\W*\?\W*$"
+)
+# "Which one should I delete?" asks for a detail, and no answer to it is a yes.
+_OPEN_QUESTION = re.compile(
+    r"(?:^|[,;:-] ?|\b(?:and|or|so) )(?:to )?(?:which|what|who|whom|where|when|how)\b[^?]*\?"
+)
+_SAY_YES = re.compile(
+    r"\b(?:reply|respond|answer|type|write|text|say)(?: back)?(?: with)?(?: me)?(?: a)? yes"
+    r"(?: only)?\b"
+)
+# "Reply yes to confirm, or tell me what to change"
+_OR_ELSE = re.compile(
+    r",? \b(?:or|otherwise),? (?:please |just )?(?:tell me|let me know|(?:say |reply )?no\b).*"
+)
+# "Check the details in the app, and say yes": there is nothing to answer before the comma.
+_LOOK_FIRST = re.compile(
+    r"^\W*(?:(?:can|could|would) you )?(?:(?:please|just|kindly|now|first) )*"
+    r"(?:check|review|read|look (?:at|over|through)|see|verify)\b(?: (?:it|this|these|that|them|"
+    r"everything|(?:the|these) details|every detail|above|below|here|carefully|through|over|"
+    r"(?:in|on) (?:the|your) (?:app|screen)))*,?(?: (?:and|then))*(?=.*\w)"
+)
+# "Here's what I'd send, so please confirm." What a condition asks for isn't clear until it's read.
+_LEADS_UP = re.compile(
+    r"^(?!\W*(?:if|to|for|when|once|unless|otherwise|before|in case)\b)[^,;?]*, (?:so |and |but )?"
+    r"(?=(?:please )?(?:confirm|say yes)\b)"
+)
+_BEFORE_IT = re.compile(
+    r"\b(?:before|until|unless) (?:i|we)(?: can)? (?:do|send|go ahead|proceed)\b(?: with)?"
+    r"(?: (?:it|anything))?|"
+    r"\b(?:i|we) (?:won't|will not) do (?:it|anything)\b"
+)
+# These wait for an answer too, but "No" to the second isn't a refusal.
+_WAITS = re.compile(
+    r"\b(?:please confirm|say yes|"
+    r"unless (?:you|there)\b.*\b(?:change|add|correct|something|anything|questions?|else))\b"
+)
+_ITS_WORDS = re.compile(r"\b(?:the|this|that|these|your) (?:draft|version|text|wording|message)\b")
+_WITH_DETAILS = re.compile(
+    r"(?:\b(?:to|into|with|for|from|of|at|on|in|about|as|under|called|and|by|using|debit|"
+    rf"credit) ){{0,9}}(?:\b(?:the|your|my|a|an|{_PART}|number|note|id) ){{0,9}}\{{[^{{}}]*\}}"
+    r"(?: (?:(?:now|today) )?instead\b)?"
+)
+_DO_ONE = re.compile(rf"\bdo (?:{_WITH_DETAILS.pattern} ?)*(?:it|this|that|one)\b")
+# "Shall I delete E-101 and E-105?" asks for both. Whatever it says about the other one, such as
+# "and 50.00 tomorrow", changes nothing about this one.
+_OTHER = (
+    r"(?:(?:from|to|with|the|another|other|remaining) ){0,4}"
+    rf"(?:{_CODE.pattern}|[\w.+-]+@[\w.-]*\w)"
+)
+_OTHERS = rf"{_OTHER}(?: {_OTHER}){{0,4}}(?: (?:now|today|tomorrow|later|next week))?"
+_AND = r"(?:,? (?:and(?: also| then)?|then|as well as)|,) "
+_BESIDE = re.compile(
+    rf"(?<=\}})(?:,? (?:now|today))?(?:{_AND}(?:do )?{_OTHERS}){{1,30}}(?![\w@.-]*\w)|"
+    rf"(?<!\S)(?:{_OTHERS}{_AND}(?:do )?){{1,30}}(?=(?:(?:from|to|the) ){{0,3}}\{{)"
+)
+# "Is this what you had in mind?" and "is that the right one?" ask whether it's right.
+_AS_WANTED = re.compile(
+    rf"\b(?:(?:exactly|just) )?(?:(?:what|how|the way) you(?:'d| had| would)? (?:want(?:ed)?|"
+    r"ask(?:ed)?(?: for)?|meant|mean|like|in mind|need(?:ed)?|expect(?:ed)?)"
+    rf"(?: {_IT})?(?: to be)?|the (?:right|correct) {_PART})(?=\W*$)"
+)
+# "Do you want it?" speaks of the action and not of doing it.
+_OF_DOING = re.compile(r"\b(?:do(?! (?:you|i|we|they)\b)|go ahead|proceed|carry on|continue)\b")
+_OF_IT = re.compile(r"\b(?:it|this|that|these|those|them)\b")
+# What the agent says that it will do, or suggests. "I can't" and "I won't" are no plans.
+_PLANS = re.compile(
+    r"\b(?:(?:i|we)(?:'ll| will| can| could|'d| would|(?:'m|'re| am| are) going to)(?!'| not\b)|"
+    r"let(?:'s| me)|you (?:could|should|might)|"
+    r"i (?:suggest|recommend|propose)(?: that)?(?: (?:we|you))?|"
+    r"(?:plan|idea|suggestion|advice) (?:is|would be) to) "
+    r"(?:(?:now|then|just|also|first|please|only|simply|gladly|happily|have to|like to|"
+    r"be able to) )*(?P<next>.*)"
+)
+_ANOTHER_WAY = re.compile(
+    r"\b(?:tomorrow|later|next|instead|rather|only|draft|schedule|keep|archive|wait|hold|half|"
+    rf"part|weekly|monthly|every|after (?:a|the|your|my))\b|{DATE}"
+)
+# What can follow a plan without changing it: "I'll send it, but I need your yes first." The plan
+# is another one with "but not before Friday" or "once the refund arrives".
+_LINKS = r"\W*(?:(?:but|and|so|then|as|because|since|though|although|which)\b\W*)*"
+_SAYS_MORE = re.compile(
+    rf"{_LINKS}(?:(?:only)?\W*$|"
+    rf"(?:please|i|we|you|your|there|the (?!{_PART}\b)|not the (?:other|rest|remaining))\b|"
+    r"(?:only )?(?:if|once|when|until|unless|before|as soon as) (?:you|i|we|it|that|this|"
+    r"everything|the details)\b|"
+    r"(?:it|this|that|they)\b.*\b(?:arriv|reach|takes?\b|there\b))"
+)
+_GOES_ON = re.compile(rf"\W*(?:and|then)\b|{_LINKS}(?:it|this|that|they)\b")
+# "It goes out on Friday" and "I won't send it" say it without a plan.
+_GOES_OUT = re.compile(
+    r"\bit(?:'ll| will| would| can| could)? (?:go(?:es)? out|leaves?|be (?:done|scheduled))\b"
+)
+_WONT = re.compile(r"\b(?:i|we) (?:won't|will not|can't|cannot) do (?:it|this|that)\b(?! back)")
+_WAITS_FOR = re.compile(r"\b(?:until|unless|before|without) (?:you|your|i|we|it|this|that)\b")
+# "The payment will be cancelled" doesn't say who does it, but it's a plan for it all the same. "It
+# will be debited from your account" is part of doing it, and "it has been blocked" leaves nothing
+# to agree to.
+_PART_OF_IT = (
+    r"(?:done(?! back)|debited|credited|charged|deducted|delivered|received|carried out|"
+    r"finali[sz]ed|executed|released|recorded|logged|addressed|attached|enclosed|titled|called|"
+    r"named|used|listed|needed|required|confirmed|reflected|restored|recovered)\b"
+)
+_CALLED_OFF = (
+    r"(?:(?:cancell?|stopp|block|refus|declin|reject|disput|refund|revers|return|paus|report|"
+    r"flagg|skipp|ignor)ed|kept|held back|withdrawn|frozen|on hold)\b"
+)
+_ALSO = r"(?:(?:now|then|also|just|still|already|first|simply|permanently) )*"
+_HAPPENS = re.compile(
+    r"(?:\} +|\b(?:it|this|that|these|those|they|amount)"
+    rf"(?: +|(?=')| (?:to|from|for|of|with) (?:\w+ ){{1,4}}?)){_ALSO}(?:"
+    r"(?:(?:'ll|'d|will|would|should|must|can|could|may|might|"
+    r"(?:has|have|needs?|(?:is|are|'s|'re) (?:going|about)) to) "
+    rf"{_ALSO}(?:be|get)|gets?) {_ALSO}(?!{_PART_OF_IT})"
+    r"(?:\w+ed|kept|left|withdrawn|frozen|split|done back|held back|put (?:on hold|off|aside))\b|"
+    rf"(?:'s|'re|is|are|was|were|has|have) {_ALSO}(?:been )?{_ALSO}{_CALLED_OFF}|"
+    r"(?:won't|will not|can't|cannot|shouldn't|isn't going to) (?:be done|go out|leave)\b|"
+    r"(?:(?:'ll|will|should|can) )?(?:stays?|remains?)\b(?! the same))"
+)
+_TAKES_CARE = re.compile(r"\b(?:take care of|handle|arrange|see to|finali[sz]e|execute) (?=it\b)")
+# "I'll go ahead and report it" and "I'll confirm it and report it" are plans to report it.
+_AND_DOES = re.compile(
+    r"\b(?:go ahead|proceed|carry on|continue|set (?:it up|up(?: it)?)|"
+    r"confirm(?: (?:it|the details))?),?(?: (?:now|then))? and "
+)
+# "I'll need your yes" and "I'll let you know" leave it at what was said before.
+_NO_PLAN = re.compile(
+    r"(?:need|let you know|be|see|know|tell you|ask (?:you|for)|want|love|help|get back|hear|"
+    r"remind|mention|attach|include|add|use|give|wait for you|read (?:\w+ ){1,2}back|"
+    r"go (?:over|through)|run through|recap|summari[sz]e)\b|"
+    r"confirm(?: (?:it|the details|now|first))*(?: with you)?\W*$|"
+    r"(?:double-)?(?:check|confirm|make sure)(?:(?: it)?(?: with you)?:|"
+    r" (?:(?:that|if|whether) )?(?:i|we)(?:'ve| have)(?: got)? [^:{]{1,20} (?:right|correct)\b)"
+)
+# "I'll delete E-101 and print E-105" has a plan for each of them.
+_NEXT_PLAN = re.compile(
+    r",? (?:(?:and|then|but) |"
+    r"(?=(?:not|except|without|before|after|while)\b))"
+)
+_OWN_DETAIL = re.compile(r"\{(?!title\})")
+# "And 100.00 to DEMO-3003", "and attach F-101" and "and file F-101 attached", but not "and file it"
+_JUST_DETAILS = re.compile(
+    r"\W*(?:(?:from|to|into|with|for|on|at|as|the) )*"
+    r"(?:(?:attachment )?\{|file \{\} (?:attached|enclosed)\b|"
+    r"(?:attach|enclose|include|add) (?:a copy of )?(?:(?!an?\b)[\w-]+,? ){0,4}\{)"
+)
+# "I'll send you a receipt for the 100", "I'll send you a copy of it"
+_DOES_WHAT = re.compile(
+    r"\bdo (?:\{to\} )?(?:[^\s{]+ ){0,8}?(?P<what>[\w'-]+)"
+    r"(?: (?:of|for|about|on|with)\b|:)(?P<rest>.*)"
+)
+_DONE = {"send": "sent", "pay": "paid", "make": "made", "get rid of": "got rid of"}
+
+
+def what_it_asks(sentence: str, offer: Offer = NOTHING) -> Asked | None:
+    """Say what a sentence asks about the action, or return None if it waits for no answer."""
+    text = _LEADS_UP.sub("", _SAY_YES.sub("say yes", _QUOTES.sub("", canonical(sentence))))
+    said, is_question = _question(_OR_ELSE.sub("", text), offer), "?" in text
+    if not asks_for_a_detail(text) and (found := _asks_for_a_yes(said)):
+        return found
+    if not is_question:
+        return Asked.ASIDE if _WAITS.search(text) else None
+    ways = re.split(r",? \bor\b,? ", said)
+    if len(ways) > 1 and any(_asks_for_a_yes(w) or re.match(rf"\W*{_DO}", w) for w in ways):
+        return Asked.EITHER
+    if _OF_DOING.search(said):
+        return Asked.OTHERWISE
+    return Asked.EITHER if _OF_IT.search(said) else Asked.ASIDE
+
+
+def asks_for_a_detail(sentence: str) -> bool:
+    """Say whether a question can't be answered with a yes: "Which one should I delete?"."""
+    return _OPEN_QUESTION.search(canonical(sentence)) is not None
+
+
+def asks_about_one(sentence: str, offer: Offer = NOTHING) -> bool:
+    """Say whether a question goes back to one action: "Shall I send it?", not "OK?"."""
+    return _DO_ONE.search(_question(canonical(sentence), offer)) is not None
+
+
+def asks_by_number(sentence: str, offer: Offer) -> bool:
+    """Say whether a question picks this action from a list: "Shall I send the first one?"."""
+    counted = _ORDINALS[offer.done] if offer.done < len(_ORDINALS) else ()
+    return any(f"the {word} " in canonical(sentence) for word in counted)
+
+
+def plans_otherwise(sentence: str, offer: Offer = NOTHING) -> bool | None:
+    """Say whether the agent plans something else than the action, or None if it plans nothing.
+
+    "OK?" goes back to what was said last: "I'll cancel it. OK?" "I'll send it on Friday. OK?"
+    Here too a plan is for the action only if that's certain.
+    """
+    found, waits = None, _WAITS_FOR.search(canonical(sentence))
+    for clause in clauses(sentence):
+        outline = _AND_DOES.sub("", _outline(clause.text, offer))
+        said = _without_details(outline)
+        plan = _PLANS.search(said)
+        if plan and not _NO_PLAN.match(plan["next"]):
+            if _ANOTHER_WAY.search(said):
+                return True
+            found = not re.match(rf"(?!confirm\b){_DO}|(?:get|have) it done\b", plan["next"])
+            found = found or not all(map(_plans_it, _NEXT_PLAN.split(outline)))
+        elif found is False and _changes_the_plan(said, clause.remark):
+            return True
+        elif _GOES_OUT.search(said) and _ANOTHER_WAY.search(said):
+            found = True
+        elif _WONT.search(_simplified(clause.text, offer)) and not waits:
+            found = True
+        if _HAPPENS.search(outline) and not waits:
+            found = True
+    return found
+
+
+def _changes_the_plan(said: str, is_remark: bool) -> bool:
+    """Say whether what follows a plan makes it another one: "but not before Friday".
+
+    A remark in brackets rarely does: "from your account (DEMO-2001)".
+    """
+    if _SAYS_MORE.match(said):
         return False
-    said = [c for c in clauses(text) if not c.asks or _POLITE.search(c.text)]
-    if any(denies(c) or _CHANGES.search(c.text) or _STOP.search(c.text) for c in said):
+    return bool(_ANOTHER_WAY.search(said)) or not (is_remark or _GOES_ON.match(said))
+
+
+def _plans_it(part: str) -> bool:
+    """Say whether part of a plan has nothing else in mind for the action or one of its details."""
+    if _OWN_DETAIL.search(part) and not re.search(rf"\b{_DO}", part):
+        return _JUST_DETAILS.match(part) is not None
+    does = _DOES_WHAT.search(part)
+    if not does or not re.search(r"\{|\b(?:it|this|that)\b", does["rest"]):
+        return True
+    return does["what"] in {*_ASK_WORDS, "amount", "sum", "total"}
+
+
+def _asks_for_a_yes(said: str) -> Asked | None:
+    """Say whether a question can only mean "may I do it?" or "is that right?"."""
+    # "Correct it" asks for a change.
+    if not _words(said) <= _ASK_WORDS or re.search(rf"\bcorrect {_IT}\b", said):
         return None
-    return None if re.search(r"\d|@", _with_details_marked(canonical(text), offer)) else False
+    if _ASKS_TO_ACT.search(said):
+        return Asked.ACT
+    return Asked.RIGHT if _ASKS_IF_RIGHT.search(said) else None
+
+
+def _words(said: str) -> set[str]:
+    return {*re.findall(r"['.:@-]{0,9}\w+(?:['.:@-]{1,9}\w+)*", said)}
+
+
+def _question(text: str, offer: Offer) -> str:
+    """Return a question with "it" for the action, "do" for doing it, and without its details."""
+    return _without_details(_outline(text, offer))
+
+
+def _outline(text: str, offer: Offer) -> str:
+    """Return a text with "it" for the action, "do" for doing it, and {} for each detail."""
+    verbs = {*offer.words.verbs, *_DOING}
+    past = {_DONE.get(verb, f"{verb}d" if verb.endswith("e") else f"{verb}ed") for verb in verbs}
+    said = re.sub(rf"\b(?:{_any_of(*past)})\b", "done", _PARTS.sub("the details", text))
+    said = _simplified(_ITS_WORDS.sub("it", _AS_WANTED.sub("right", said)), offer)
+    said = re.sub(rf"\b(?:{_any_of(*offer.words.nouns)})s\b", "them", _TAKES_CARE.sub("do ", said))
+    said = _BESIDE.sub(" ", re.sub(r"\bas well\b(?! as\b)", "too", said))
+    return _BEFORE_IT.sub(" ", _LOOK_FIRST.sub("", said))
+
+
+def _without_details(outline: str) -> str:
+    return " ".join(_WITH_DETAILS.sub(" ", outline).split())
 
 
 def asks_for(part: Clause, offer: Offer = NOTHING) -> bool:
@@ -223,7 +671,7 @@ def asks_for(part: Clause, offer: Offer = NOTHING) -> bool:
 
 def has_yes(text: str) -> bool:
     """Say whether a message has any word for yes in it, whatever else it says."""
-    return re.search(rf"\b(?:{_YES})\b", canonical(text)) is not None
+    return re.search(rf"\b(?:{_YES}|{_AS_GOOD})\b", canonical(text)) is not None
 
 
 def _agrees_fully(text: str, offer: Offer, words: str) -> bool:
@@ -235,9 +683,27 @@ def _agrees_fully(text: str, offer: Offer, words: str) -> bool:
 
 def _fits(text: str, offer: Offer) -> bool:
     """Say whether a message holds nothing but agreement to what was shown."""
+    if _ASKS_BACK.search(canonical(text)):
+        return False
     said = _simplified(_NEXT.sub(" ", canonical(text)), offer)
     parts = [" ".join(part.split()) for part in _ENDS.split(_COURTESY.sub(" ", said))]
-    return "?" not in said and all(_ONLY_YES.fullmatch(part) for part in parts if part)
+    return "?" not in said and all(map(_only_agrees, parts))
+
+
+def _only_agrees(part: str) -> bool:
+    """Say whether a text is made up of ways to agree, one after another.
+
+    It goes from word to word. Many words fit more than one way to agree, so a single pattern for
+    the whole text could take hours over a long message.
+    """
+    words = [*re.finditer(r"\S+", part)]
+    # The words at which a new way to agree can start
+    starts = [0]
+    for number, word in enumerate(words, 1):
+        near = [start for start in starts[-_LONGEST_UNIT:] if number - start <= _LONGEST_UNIT]
+        if any(_UNIT.fullmatch(part, words[start].start(), word.end()) for start in near):
+            starts.append(number)
+    return starts[-1] == len(words)
 
 
 def _simplified(said: str, offer: Offer) -> str:
@@ -266,7 +732,7 @@ def _with_details_marked(said: str, offer: Offer) -> str:
     for form in sorted(wordings, key=len, reverse=True):
         if pattern := whole(form):
             said = pattern.sub(f"{{{wordings[form]}}}", said)
-    return _COINS.sub("", said)
+    return _COINS.sub("", _IN_BRACKETS.sub(r"\1", said))
 
 
 @lru_cache(maxsize=1024)

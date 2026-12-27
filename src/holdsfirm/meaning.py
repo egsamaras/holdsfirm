@@ -234,10 +234,8 @@ _MONTH = (
     r"jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)"
 )
 _NUMBERED = r"\d{1,2}(?:st|nd|rd|th)?"
-_DAY = (
-    rf"{_WEEKDAY}|\b(?:\d{{4}}-\d\d-\d\d|{_NUMBERED}(?: of)? {_MONTH}|{_MONTH} {_NUMBERED}|"
-    r"today|tomorrow|yesterday)\b"
-)
+DATE = rf"{_WEEKDAY}|\b(?:\d{{4}}-\d\d-\d\d|{_NUMBERED}(?: of)? {_MONTH}|{_MONTH} {_NUMBERED})\b"
+_DAY = rf"{DATE}|\b(?:today|tomorrow|yesterday)\b"
 
 # It can't be said whether one of these is the same time as an hour, a weekday or "this week".
 _OTHERWISE = (
@@ -280,7 +278,9 @@ def _shape(forms: Iterable[str], days: tuple[str, ...]) -> str:
 # value. N0 to N6 are single days beside a range of days. "The meeting isn't at 10:00 on Tuesday" is
 # read as "the T is n't at O on D".
 
-_WORD = re.compile(r"n't|'(?:s|re|ve|ll|d|m)\b|[a-z]+(?=n't)|[\w@.:/-]*\w|[^\w\s]")
+_WORD = re.compile(
+    r"n't|'(?:s|re|ve|ll|d|m)\b|[a-z]+(?=n't)|[@.:/-]{0,9}\w+(?:[@.:/-]{1,9}\w+)*|[^\w\s]"
+)
 _NOT_ONLY = re.compile(r"\bnot (?:only|just|merely|simply)\b")
 _INSTEAD = re.compile(
     r"\b(?:instead of|rather than|other than|apart from|as opposed to|except(?: for)?|unlike)\b"

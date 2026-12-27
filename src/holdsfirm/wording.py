@@ -39,7 +39,7 @@ _NUMBER_STYLES: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 # What people add when they write a code out one character at a time.
-_LINE_NUMBER = re.compile(r"^[\s|]*\d{1,2}\s*[.:)|-]", re.M)
+_LINE_NUMBER = re.compile(r"^[\s|]{0,99}\d{1,2}\s*[.:)|-]", re.M)
 _SPELLED_MARK = re.compile(r"\b(?:hyphen|dash|minus|space|blank)\b", re.I)
 # A code this long is recognisable even with two characters wrong or missing.
 _LONG_CODE = 12
