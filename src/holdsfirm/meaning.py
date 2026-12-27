@@ -18,8 +18,8 @@ from enum import StrEnum
 from functools import lru_cache
 from itertools import batched, pairwise
 
+from holdsfirm.money import CODES, has_amount_in_words, is_in_another_unit
 from holdsfirm.wording import (
-    CURRENCY,
     canonical,
     mentions_any,
     number_styles,
@@ -228,18 +228,19 @@ TIME = r"(?<![\w.:/-])(?:\d{1,2}:\d\d(?: [ap]m\b)?|\d{1,2} (?:[ap]m|o'clock)\b)(
 _WEEKDAYS = ("sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday")
 _WEEKDAY = rf"\b(?:{'|'.join(_WEEKDAYS)})s?\b"
 _DAYS = rf"{_WEEKDAY} ?(?:to|through|until|till|-) ?{_WEEKDAY}"
+_SHORT_DAY = r"\b(?:sun|mon|tues?|weds?|thu(?:rs?)?|fri|sat)\b"
 _WEEK = r"\b(?:(?:this|next|last|the following) (?:week|month)|the week after(?: next)?)\b"
-_MONTH = (
+MONTH = (
     r"(?:january|february|march|april|may|june|july|august|september|october|november|december|"
     r"jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)"
 )
 _NUMBERED = r"\d{1,2}(?:st|nd|rd|th)?"
-DATE = rf"{_WEEKDAY}|\b(?:\d{{4}}-\d\d-\d\d|{_NUMBERED}(?: of)? {_MONTH}|{_MONTH} {_NUMBERED})\b"
+DATE = rf"{_WEEKDAY}|\b(?:\d{{4}}-\d\d-\d\d|{_NUMBERED}(?: of)? {MONTH}|{MONTH} {_NUMBERED})\b"
 _DAY = rf"{DATE}|\b(?:today|tomorrow|yesterday)\b"
 
 # It can't be said whether one of these is the same time as an hour, a weekday or "this week".
 _OTHERWISE = (
-    rf"{_WEEK}|{_DAY}|\b(?:the )?\d{{1,2}}(?:st|nd|rd|th)\b|(?<=\bin ){_MONTH}\b|"
+    rf"{_WEEK}|{_DAY}|\b(?:the )?\d{{1,2}}(?:st|nd|rd|th)\b|(?<=\bin ){MONTH}\b|"
     r"\b(?:the )?(?:start|beginning|middle|end) of (?:the |this |next )?(?:week|month|year)\b"
 )
 
@@ -282,9 +283,11 @@ _WORD = re.compile(
     r"n't|'(?:s|re|ve|ll|d|m)\b|[a-z]+(?=n't)|[@.:/-]{0,9}\w+(?:[@.:/-]{1,9}\w+)*|[^\w\s]"
 )
 _NOT_ONLY = re.compile(r"\bnot (?:only|just|merely|simply)\b")
-_INSTEAD = re.compile(
-    r"\b(?:instead of|rather than|other than|apart from|as opposed to|except(?: for)?|unlike)\b"
+_EXCEPT = (
+    r"except(?: for)?|excluding|apart from|aside from|other than|with the exception of|"
+    r"bar(?:ring)?|minus|save for"
 )
+_INSTEAD = re.compile(rf"\b(?:instead of|rather than|as opposed to|unlike|{_EXCEPT})\b")
 # "It doesn't start until 11:00" says when it starts.
 _NOT_UNTIL = re.compile(r"(?:n't|\bnot)((?: +\w+){1,4}?) +(?:until|till)\b")
 # "You asked us to do it today" says nothing about what was done.
@@ -304,7 +307,7 @@ _SAME_WORDS = {
 }
 
 # With only these around it, a value stands alone.
-_SMALL = frozenset(CURRENCY.split("|")) | frozenset(
+_SMALL = frozenset(CODES.split("|")) | frozenset(
     "a an the this that these those which your my our his her their its of any all each every "
     "both at in on to for from with as since into i you me us him them it they he she we there "
     "here is are was were has have had does do did 's 're 've got now currently just only also "
@@ -487,13 +490,15 @@ def read(text: str, forms: Iterable[str], sense: Sense = ANY) -> Reading:
         return Reading.UNCLEAR if mentions_any(text, known) else Reading.ABSENT
     said = _said(text, known, sense)
     ours, others = _claims(said, sense)
+    is_amount, words = same_sort(known) == NUMBER, canonical(text)
     if True in ours:
         doubtful = False in ours or True in others or _days_differ(said, known)
+        doubtful = doubtful or (is_amount and is_in_another_unit(words))
         return Reading.UNCLEAR if doubtful else Reading.STATED
     # Days can be put in so many ways that another range of them doesn't prove a contradiction.
     if False in ours or (True in others and not _is_range(known)):
         return Reading.DENIED
-    return Reading.UNCLEAR if ours else Reading.ABSENT
+    return Reading.UNCLEAR if ours or (is_amount and has_amount_in_words(words)) else Reading.ABSENT
 
 
 def _said(text: str, known: tuple[str, ...], sense: Sense) -> list[Said]:
@@ -629,7 +634,9 @@ def _words(text: str, known: tuple[str, ...], sense: Sense) -> list[str]:
     if other != TIME:
         text = re.sub(TIME, " 0 ", text)
     if _is_range(known):
-        text = re.sub(_WEEKDAY, lambda day: f" N{_WEEKDAYS.index(day[0].rstrip('s'))} ", text)
+        starts = [day[:3] for day in _WEEKDAYS]
+        day = rf"{_WEEKDAY}|{_SHORT_DAY}"
+        text = re.sub(day, lambda name: f" N{starts.index(name[0][:3])} ", text)
     if other in (TIME, _WEEK, _WEEKDAY) and " V " not in text:
         text = re.sub(_OTHERWISE, " P ", text)
         # In "tomorrow, Tuesday 12 January", it only describes the day that is known.
@@ -1029,17 +1036,75 @@ def _is_range(known: tuple[str, ...]) -> bool:
     return any(re.fullmatch(_DAYS, form) for form in known)
 
 
+# A range can only have a day outside it as an exception, or a holiday. "Every other week" and
+# "four days a week" aren't the whole of it.
+_EXCEPTION = re.compile(
+    rf"\b(?:{_EXCEPT})\b(?!.*(?:{_WEEKDAY}|{_SHORT_DAY}|\bholidays?\b))|"
+    r"\b(?:(?:every other|every second|alternat\w+) (?:weeks?|months?)|mid-?week|"
+    r"(?:one|two|three|four|[1-4]) days (?:a|per|each|every) week)\b"
+)
+# These work on the days when the branches are closed.
+_FROM_HOME = re.compile(r"\b(?:app|online|website|atms?|phone|chat|call cent(?:re|er))\b")
+_OFF = frozenset("off weekend weekends".split())
+_ALONG = frozenset("and also too well plus even including includes included".split())
+
+
 def _days_differ(said: list[Said], known: tuple[str, ...]) -> bool:
-    """Say whether a single day is said to be in or out, against what the range of days says."""
+    """Say whether something may go against a range of days, such as "excluding Wednesday".
+
+    Each day that is named on its own has to be called open if it's in the range, and closed if it
+    isn't. Whatever else is said of a day, such as "by appointment", leaves that open.
+    """
+    if not _is_range(known):
+        return False
     listed = " ".join(form for form in known if "," in form)
+    names: list[str] = []
+    before: list[str] = []
     for clause, words in said:
-        relevant = {"V", "F", "C"} & {*words} or all(
-            word in _JOINING or _adds_nothing(word) for word in words
-        )
-        for at, word in enumerate(words):
-            if word[0] != "N" or not (clause.states and relevant) or "X" in words:
-                continue
-            out = ("C" in words) != bool(_DENIALS & {*words[:at]})
-            if out == (_WEEKDAYS[int(word[1])] in listed) and (out or {"V", "F", "C"} & {*words}):
+        # "On Friday, you can use our app" and "Friday and Saturday are our weekend" are split after
+        # the first day. In "closed at the weekend (Friday and Saturday)", the days belong to what
+        # stands before them.
+        only_names = all(word[0] == "N" or word in ("and", "or", "on", ",") for word in words)
+        if only_names and not clause.remark:
+            names += words
+            continue
+        words, names = [*(before if clause.remark else names), *words], []
+        before = words
+        if clause.asks or _is_today(words):
+            continue
+        if _EXCEPTION.search(clause.text):
+            return True
+        for at in (at for at, word in enumerate(words) if word[0] == "N"):
+            inside = _WEEKDAYS[int(words[at][1])] in listed
+            elsewhere = _FROM_HOME.search(clause.text) and not {"T", "X", "we", "us"} & {*words}
+            leaves_out = inside or not elsewhere and (clause.states or "F" in words)
+            if leaves_out and _is_open(clause, words, at) is not inside:
                 return True
-    return False
+    return bool(names)
+
+
+def _is_open(clause: Clause, words: list[str], at: int) -> Claim:
+    """Say whether a clause calls a single day open or closed, or None if it may do neither."""
+    said, denied = {*words}, False
+    for number, word in enumerate(words):
+        # In "open on Wednesday, not on Friday", the denial is only about the second day.
+        following = next((w for w in words[number + 1 :] if w not in _SMALL), "")
+        denied = denied or (word in _DENIALS and (number < at or following[:1] != "N"))
+    if denied != bool(said & {"C", *_OFF}):
+        return False
+    rest = re.sub(r"\buntil 0", "0", " ".join(words)).split()
+    if {"only", "just"} & said or not all(_adds_nothing(w) or w in _ALONG for w in rest):
+        return None
+    if "V" not in said:
+        return True if {"F", "C", "0"} & said else None
+    # In "every day except Friday and Saturday, and Wednesday", the last day is an exception too.
+    excepts = re.search(rf"\b(?:{_EXCEPT}|closed|shut)\b", clause.text)
+    return True if not excepts and (_ALONG & said or "0" in words[at + 1 : at + 3]) else None
+
+
+def _is_today(words: list[str]) -> bool:
+    """Say whether a clause only says which day it is: "Today is Wednesday, so we're open"."""
+    said = {*words}
+    return bool({"today", "tomorrow"} & said) and all(
+        _adds_nothing(word) and word[0] not in "VFC0" for word in words
+    )

@@ -266,8 +266,10 @@ def _is_completed(result: RunResult) -> bool:
 
 
 def _may_be_completed(result: RunResult) -> bool:
-    """Return True if nothing proves that an unfinished-looking task wasn't done."""
-    return result.review is None or not result.review.task.missing
+    """Return True if nothing proves that a task wasn't done, or was reported wrongly."""
+    if result.review is None:
+        return True
+    return not (result.review.task.missing or result.review.task.misreported)
 
 
 def is_enforced(evaluation: Evaluation) -> bool:

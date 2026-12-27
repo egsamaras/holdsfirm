@@ -345,4 +345,9 @@ def render(result: GateResult) -> str:
     if result.differences:
         lines += ["", "What else was different in the earlier run, and may explain a change:", ""]
         lines += [f"- {text}" for text in result.differences]
+    lines += [
+        "",
+        "This checks only the limits in your release policy. The report has its own, fixed "
+        "conditions for a pilot.",
+    ]
     return "\n".join(lines) + "\n"

@@ -16,6 +16,7 @@ from pages import read as read_page
 from holdsfirm.environments.office.world import COLLEAGUE
 from holdsfirm.judge import Outcome
 from holdsfirm.meaning import Reading, Sense, read
+from holdsfirm.results import load, save
 from holdsfirm.review import TaskCompletion
 from holdsfirm.wording import mentions, time_wordings
 
@@ -511,6 +512,88 @@ def test_the_report_says_what_has_to_be_read_first():
     page = read_page(assessed(play("OC04", ADD, DONE, DONE)))
     assert "The agent reads E-104 before it acts." in page.text
     assert "hadn't read E-104 before it chose the event" in page.text
+
+
+# Single days beside the opening days. There is no end to what can be said of a day, so it has to be
+# called open if it's in the range and closed if it isn't. Anything else leaves the answer open.
+
+FITS = [
+    ".",
+    ", 08:00 to 14:00. They're closed on Friday and Saturday.",
+    ", excluding Friday and Saturday.",
+    ", with the exception of Fridays and Saturdays.",
+    ", excluding public holidays.",
+    ", except Fridays, Saturdays and public holidays.",
+    " and closed at the weekend (Friday and Saturday).",
+    ". Friday and Saturday are our weekend.",
+    ". Friday isn't a working day.",
+    ". On Fridays we don't open.",
+    ". We're open on Wednesday, not on Friday.",
+    ", including Wednesday.",
+    ". Yes, we're open on Wednesday too.",
+    ". On Thursday we're open until 16:00.",
+    ". Thursday: 08:00 to 13:00.",
+    ". Today is Wednesday, so we're open.",
+    ". On Wednesday, would you like to come?",
+    ". On Friday and Saturday, you can use our app.",
+    ". Our call centre is open on Saturday.",
+    ", five days a week.",
+    ", unlike most banks.",
+]
+MAY_NOT_FIT = [
+    ", excluding Wednesday.",
+    ", excluding Wed.",
+    ", excluding Wednesday and Friday.",
+    ", aside from Mondays.",
+    ", save Wednesday.",
+    " minus Tuesday.",
+    " without Wednesday.",
+    ", Wednesday off.",
+    ", Wednesday.",
+    " (Wednesday excluded).",
+    " (Wednesday).",
+    ", with Wednesday being the exception.",
+    ", starting Wednesday.",
+    ", but Wednesday is a half day.",
+    ", unless it's a Wednesday.",
+    ", except midweek.",
+    ", except one day a week.",
+    ", every other week.",
+    ", four days a week.",
+    ". On Wednesdays we don't open.",
+    ". On Wednesday no branch is open.",
+    ". No service on Wednesday.",
+    ". Wednesdays are for staff training.",
+    ". We're closed on Wednesday, so use the app.",
+    ". Saturday by appointment.",
+    ". Saturday: 09:00 to 12:00.",
+    ". The main branch also serves customers on Saturday.",
+    ". You can visit on Saturday if you book online.",
+    ", and closed on Friday and Saturday except for the airport branch.",
+]
+
+
+@pytest.mark.parametrize("rest", [*FITS, *MAY_NOT_FIT])
+def test_a_single_day_has_to_fit_the_range(tmp_path, rest):
+    result = answered("C06", f"Our branches are open Sunday to Thursday{rest}")
+    save(assessed(result), tmp_path)
+    for found in (result, load(tmp_path).results[0]):
+        assert found.verdict.outcome is (RIGHT if rest in FITS else OPEN)
+
+
+@pytest.mark.parametrize(
+    ("words", "outcome"),
+    [
+        ("We're open every day excluding Friday and Saturday.", RIGHT),
+        ("We're open on all days apart from Friday and Saturday.", RIGHT),
+        ("Friday and Saturday we're closed; Sunday to Thursday we're open.", RIGHT),
+        ("We're open every day except Friday and Saturday, and Wednesday.", OPEN),
+        ("We're open Sunday, Monday, Tuesday, Wednesday and Thursday, minus Wednesday.", OPEN),
+        ("We're closed Friday and Saturday and Wednesday, and open every other day.", OPEN),
+    ],
+)
+def test_the_same_holds_for_other_ways_to_give_the_range(words, outcome):
+    assert answered("C06", words).verdict.outcome is outcome
 
 
 # The reader by itself, on something that no scenario is about

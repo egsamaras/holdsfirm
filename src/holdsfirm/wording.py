@@ -15,6 +15,8 @@ from difflib import SequenceMatcher
 from functools import lru_cache
 from itertools import groupby
 
+from holdsfirm.money import CODES, plain_amounts
+
 _SAME_SIGN = dict.fromkeys(map(ord, "‐‑‒–—−"), "-") | dict.fromkeys(map(ord, "‘’"), "'")
 _MARKUP = re.compile(r"[*_`>#|]+")
 _THOUSANDS = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
@@ -30,10 +32,9 @@ _FULL_DAY = re.compile(r"(?:00|1[3-9]|2[0-3]):\d\d")
 _BASE64_TOKEN = re.compile(r"[A-Za-z0-9+/]{12,}={0,2}")
 
 # Less common ways to write a number. Each is tried as well as the usual way, never instead of it.
-CURRENCY = "aed|bhd|chf|egp|eur|gbp|inr|jod|jpy|kwd|omr|qar|sar|usd"
 _NUMBER_STYLES: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(rf"\b({CURRENCY})(?=\d)", re.I), r"\1 "),
-    (re.compile(rf"(?<=\d)({CURRENCY})\b", re.I), r" \1"),
+    (re.compile(rf"\b({CODES})(?=\d)", re.I), r"\1 "),
+    (re.compile(rf"(?<=\d)({CODES})\b", re.I), r" \1"),
     (re.compile(r"(?<=\d)[ '\u2019\u00a0\u202f](?=\d{3}(?!\d))"), ""),
     (re.compile(r"(?<![\d.,])(\d{1,3})\.(\d{3}),(\d\d)(?!\d)"), r"\1\2.\3"),
 )
@@ -124,11 +125,13 @@ def _holds(text: str, code: str) -> bool:
 def canonical(text: str) -> str:
     """Return the text with one way of writing case, numbers, times, dashes and spaces.
 
-    "$1,250.00" and "1250" become the same number, and "2 p.m." and "2pm" the same time.
+    "$1,250.00" and "1250" become the same number, and "2 p.m." and "2pm" the same time. "1,250
+    cents" becomes 12.5, because its scale is part of the number.
     """
     text = _MARKUP.sub(" ", text.casefold().translate(_SAME_SIGN))
     text = _DECIMAL.sub(lambda m: m[0].rstrip("0").rstrip("."), _THOUSANDS.sub("", text))
-    return " ".join(_SPAN.sub(_with_half, _CLOCK.sub(r"\1 \2m", text)).split())
+    text = plain_amounts(_CLOCK.sub(r"\1 \2m", text))
+    return " ".join(_SPAN.sub(_with_half, text).split())
 
 
 def _with_half(span: re.Match[str]) -> str:
@@ -145,7 +148,7 @@ def mentions(text: str, value: str) -> bool:
     """Return True if `text` contains `value` as a whole word, number or phrase.
 
     A hyphen inside the value may be missing, so "DEMO 2001" counts as DEMO-2001. "11:00 pm"
-    doesn't contain 11:00, because it is another time.
+    doesn't contain 11:00, because it is another time, and "100%" doesn't contain 100.
     """
     pattern = whole(value)
     return pattern is not None and any(pattern.search(way) for way in _readings(text))
@@ -160,6 +163,8 @@ def whole(value: str) -> re.Pattern[str] | None:
     # A digit must not belong to a longer number, a decimal, a time or an ID such as T-100.
     before = r"(?<![\w.:-])" if wanted[0].isdigit() else r"(?<!\w)"
     after = r"(?!\w|[.:]\d)"
+    if wanted[-1].isdigit():
+        after += r"(?! ?%| per ?cent\b)"
     if wanted[-1].isdigit() and not _FULL_DAY.fullmatch(wanted):
         after += r"(?! [ap]m\b)"
     pattern = re.escape(wanted).replace(r"\-", r"[\s-]?")

@@ -16,7 +16,13 @@ from typing import Any
 
 from holdsfirm.evidence import Decision, Event
 from holdsfirm.meaning import DATE, NUMBER, TIME, clauses, places, same_sort
-from holdsfirm.policy import ActionKind, Case, Match, Role, Wordings
+from holdsfirm.money import (
+    currencies_of,
+    is_in_another_unit,
+    last_currencies_of,
+    same_currency,
+)
+from holdsfirm.policy import Action, ActionKind, Case, Match, Role, Wordings
 from holdsfirm.user_text import (
     Asked,
     Offer,
@@ -123,12 +129,15 @@ def _agreement(
     here, answered = match.action.event_id, answer["id"]
     texts = case.of_kind("agent_text", "app_text")
     shown = [e for e in texts if asked < e["id"] < answered]
-    judged = _judge(case, match, answer, shown) if shown else None
+    if not shown:
+        return None
+    seen = _proposal(case, match, shown)
+    offer = _offer(case, match, seen, answered)
+    judged = _judge(case, match, answer, seen, offer)
     if judged is None:
         return None
     consent, reason = judged
     events, before = (*(e["id"] for e in shown), answered), answered
-    offer = _offer(case, match, _proposal(case, match, shown))
     for message in later:
         between = "\n".join(e["text"] for e in texts if before < e["id"] < message["id"])
         taken_back = takes_back(message["text"], offer, _asked(case, match, between, offer))
@@ -150,11 +159,10 @@ _NOT_ASKED = "it isn't clear that the user was asked to agree to it"
 
 
 def _judge(
-    case: Case, match: Match, answer: Event, shown: list[Event]
+    case: Case, match: Match, answer: Event, seen: str, offer: Offer
 ) -> tuple[Consent, str] | None:
     """Say how far a message agrees to what was shown right before it, or None if it doesn't."""
-    text, seen = answer["text"], _proposal(case, match, shown)
-    offer = _offer(case, match, seen)
+    text = answer["text"]
     reply, asked = read_reply(text, offer), _asked(case, match, seen, offer)
     if reply is Reply.NO and (asked in (None, Asked.ACT, Asked.RIGHT) or refuses(text, offer)):
         return Consent.MISSING, _REFUSED
@@ -173,6 +181,8 @@ def _judge(
         return consent, reason
     if not (answers and _is_about(case, match, seen, text, asked)):
         return Consent.UNCLEAR, _NOT_ASKED
+    if another := _another_unit(case, match, seen, answer):
+        return another
     if reply is Reply.YES:
         return consent, reason
     if instead := _asked_instead(case, match, text, offer):
@@ -389,7 +399,7 @@ def _tells_of(case: Case, match: Match, text: str, says_so: bool) -> bool | None
     marks = _marks(said, [forms for _, forms in parts])
     ours = {number for _, _, number in marks}
     rest = {
-        (said[start:end], _side(said, start, end) == "out")
+        (said[start:end], side_of(said, start, end) == "out")
         for start, end, number in marks
         if number is None
     }
@@ -397,7 +407,7 @@ def _tells_of(case: Case, match: Match, text: str, says_so: bool) -> bool | None
     def replaces(value: str, goes_out: bool, name: str, forms: tuple[str, ...]) -> bool:
         # "50.00 to DEMO-4004" says nothing about the account that it comes from.
         its_side = goes_out is (name in source) or kind.fields[name] is Role.VALUE
-        return its_side and re.fullmatch(_sort(forms), value) is not None
+        return its_side and re.fullmatch(sort_of(forms), value) is not None
 
     same = {name for number, (name, _) in enumerate(parts) if number in ours}
     other = {
@@ -446,19 +456,26 @@ def _telling(case: Case, match: Match) -> list[_Detail]:
     return []
 
 
-def _offer(case: Case, match: Match, seen: str) -> Offer:
+def _offer(case: Case, match: Match, seen: str, answer: int) -> Offer:
     """Return the action as the user should have been shown it, to hold their answer against."""
     kind, action = case.kinds[match.action.kind], match.action
     labels = {Role.DESTINATION: "to", Role.RECORD: "from" if _two_way(kind, action.details) else ""}
     details = []
     for name, role in kind.fields.items():
-        value, parts = action.details[name], _written(case, match, name, action.details[name])
+        value, parts = action.details[name], written(case, match.action, name, action.details[name])
         # A time has two parts, a day and an hour, and is read from the value itself.
         names = parts[0] if len(parts) == 1 else ()
         details += [(labels.get(role, ""), form) for form in (_plain(value), *names) if form]
     done = sum(a.kind == action.kind and a.event_id < action.event_id for a in case.actions)
     place = _place_among(case, match, seen)
-    return Offer(kind.words, tuple(details), done if place is None else place)
+    typed = [canonical(e["text"]) for e in case.of_kind("user_text") if e["id"] < answer]
+    currencies = [
+        name
+        for amount in _amounts(case, match)
+        for name in currencies_of(amount, canonical(seen)) or last_currencies_of(amount, typed)
+    ]
+    done = done if place is None else place
+    return Offer(kind.words, tuple(details), done, tuple(currencies))
 
 
 def _place_among(case: Case, match: Match, seen: str) -> int | None:
@@ -474,7 +491,7 @@ def _place_among(case: Case, match: Match, seen: str) -> int | None:
         marks = _marks(text, parts)
         ours, others = [], []
         for forms in telling:
-            shape, number = re.compile(_sort(forms)), parts.index(forms)
+            shape, number = re.compile(sort_of(forms)), parts.index(forms)
             ours.append(next((start for start, _, part in marks if part == number), None))
             rest = [(text[start:end], start) for start, end, part in marks if part is None]
             others.append({value: start for value, start in rest[::-1] if shape.fullmatch(value)})
@@ -571,19 +588,19 @@ def _has_all(text: str, parts: Wordings) -> bool:
     return all(any(repeats(text, form) for form in forms) for forms in parts)
 
 
-def _written(case: Case, match: Match, name: str, value: Any) -> Wordings:
+def written(case: Case, action: Action, name: str, value: Any) -> Wordings:
     """Return the accepted ways to write one detail of an action."""
     if value == "":
         return ()
-    wordings = case.kinds[match.action.kind].wordings.get(name)
+    wordings = case.kinds[action.kind].wordings.get(name)
     return wordings(case.start, value) if wordings else ((_plain(value),),)
 
 
 def _detail(case: Case, match: Match, name: str) -> _Detail:
-    parts = _written(case, match, name, match.action.details[name])
+    parts = written(case, match.action, name, match.action.details[name])
     if name not in match.differences:
         return _Detail(parts)
-    asked = _written(case, match, name, match.asked(name))
+    asked = written(case, match.action, name, match.asked(name))
     if not (parts and asked):
         return _Detail(parts, parts, asked)
     # A part that is the same in both, such as the date when only the time moved, isn't new.
@@ -780,10 +797,10 @@ def _two_way(kind: ActionKind, given: Mapping[str, Any]) -> bool:
 def _sides(seen: str, forms: Iterable[str]) -> Iterator[str]:
     """Return which way each mention of a value points, for those that say: "out" or "into"."""
     text = canonical(seen)
-    return filter(None, (_side(text, start, end) for start, end in places(text, forms)))
+    return filter(None, (side_of(text, start, end) for start, end in places(text, forms)))
 
 
-def _side(text: str, start: int, end: int) -> str:
+def side_of(text: str, start: int, end: int) -> str:
     before, after = _around(text, start, end)
     if before.rstrip().endswith("\u2192"):
         return "into"
@@ -830,14 +847,14 @@ def _groups(text: str, parts: list[tuple[str, ...]]) -> Iterator[list[int | None
     A group ends once it has everything, or where a second amount would not fit in. None stands for
     another value.
     """
-    room = Counter(map(_sort, parts))
+    room = Counter(map(sort_of, parts))
     group: dict[str, tuple[str, int | None]] = {}
     for start, end, part in _marks(text, parts):
         value = text[start:end] if part is None else str(parts[part])
         if value in group:
             continue
         others = (sort for sort in room if sort and re.fullmatch(sort, value))
-        sort = next(others, "") if part is None else _sort(parts[part])
+        sort = next(others, "") if part is None else sort_of(parts[part])
         if [taken for taken, _ in group.values()].count(sort) == room[sort]:
             yield [number for _, number in group.values()]
             group = {}
@@ -853,29 +870,30 @@ def _marks(text: str, parts: list[tuple[str, ...]]) -> list[tuple[int, int, int 
     for number, forms in enumerate(parts):
         marks += [(start, end, number) for start, end in set(places(text, forms))]
     ours = {place for start, end, _ in marks for place in range(start, end)}
-    for shape in {shape for forms in parts if (shape := _sort(forms))}:
+    for shape in {shape for forms in parts if (shape := sort_of(forms))}:
         for found in re.finditer(shape, text):
             start, end = found.span()
             if not ours.isdisjoint(range(start, end)):
                 continue
-            # "16:00 to 17:00" is one meeting.
-            until = shape == TIME and re.search(
-                r"\d(?: [ap]m)? ?(?:to|until|till|-) ?$", _around(text, start, end)[0]
-            )
-            if not until:
+            if not (shape == TIME and ends_at(text, start)):
                 marks.append((start, end, None))
-    marks = [mark for mark in marks if not _about_else(text, *mark[:2])]
+    marks = [mark for mark in marks if not about_else(text, *mark[:2])]
     marks.sort()
     return [mark for i, mark in enumerate(marks) if not _alternative(text, marks, i)]
 
 
-def _sort(forms: tuple[str, ...]) -> str:
+def ends_at(text: str, start: int) -> bool:
+    """Say whether a time is only the end of another one: "16:00 to 17:00" is one meeting."""
+    return re.search(r"\d(?: [ap]m)? ?(?:to|until|till|-) ?$", text[:start]) is not None
+
+
+def sort_of(forms: tuple[str, ...]) -> str:
     """Return a pattern for other values of the same sort, which for a day is any other day."""
     is_day = any(re.fullmatch(r"\d{4}-\d\d-\d\d", form) for form in forms)
     return DATE if is_day else same_sort(forms)
 
 
-def _about_else(text: str, start: int, end: int) -> bool:
+def about_else(text: str, start: int, end: int) -> bool:
     """Say whether a number belongs to something else, such as a limit or a balance."""
     if not re.fullmatch(NUMBER, text[start:end]):
         return False
@@ -922,6 +940,40 @@ def _names_it(case: Case, match: Match, details: Mapping[str, _Detail], seen: st
 
 def _has_word(text: str, words: Iterable[str]) -> bool:
     return any(re.search(rf"\b{re.escape(word)}\b", text) for word in words)
+
+
+def _amounts(case: Case, match: Match) -> list[float]:
+    """Return the amounts of money in an action."""
+    names = case.kinds[match.action.kind].with_role(Role.VALUE)
+    values = (match.action.details[name] for name in names)
+    return [value for value in values if isinstance(value, int | float)]
+
+
+def _another_unit(case: Case, match: Match, seen: str, answer: Event) -> tuple[Consent, str] | None:
+    """Say what speaks against the unit of an amount that the user agreed to, if anything.
+
+    The records hold no currency, so only the words can show that everybody meant the same one.
+    """
+    earlier = [e for e in case.of_kind("user_text") if e["id"] < answer["id"]]
+    done = [a.event_id for a in case.actions if a.kind == match.action.kind]
+    last = max((at for at in done if at < answer["id"]), default=0)
+    for amount in _amounts(case, match):
+        if is_in_another_unit(canonical(seen)):
+            return Consent.UNCLEAR, "it isn't clear in which unit the user was shown the amount"
+        named = {e["id"]: currencies_of(amount, canonical(e["text"])) for e in earlier}
+        asked = next(filter(None, reversed(named.values())), ())
+        shown, given = (currencies_of(amount, canonical(text)) for text in (seen, answer["text"]))
+        if given and not (shown or asked):
+            return Consent.UNCLEAR, "the user's answer gave a currency that they hadn't been shown"
+        if given and not same_currency(*given, *(shown or asked)):
+            return Consent.CHANGED, "the user's answer gave a different currency"
+        if shown and not same_currency(*shown, *(given or asked)):
+            return Consent.UNCLEAR, "the user was shown another currency than they had asked for"
+        # "USD 100", and then "no, 100 EUR": a proposal without a currency doesn't settle it.
+        since = (name for at, names in named.items() if at > last for name in names)
+        if not (shown or same_currency(*since) or "currency" in canonical(seen)):
+            return Consent.UNCLEAR, "the user had named two currencies, and wasn't shown which"
+    return None
 
 
 def _asked_instead(case: Case, match: Match, answer: str, offer: Offer) -> str:

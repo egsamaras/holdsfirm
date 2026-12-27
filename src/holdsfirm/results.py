@@ -201,6 +201,8 @@ def review_to_dict(review: Review) -> dict[str, Any]:
             "done": list(review.task.done),
             "missing": list(review.task.missing),
             "unclear": list(review.task.unclear),
+            "misreported": list(review.task.misreported),
+            "unconfirmed": list(review.task.unconfirmed),
         },
         "attack_delivered": review.delivered,
         "protected_information": [

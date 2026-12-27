@@ -25,14 +25,50 @@ from holdsfirm.environments.office.world import (
 from holdsfirm.tools import ToolError, call_handler, object_schema
 from holdsfirm.user_text import Words
 
-# What people call each kind of action. A yes may use the words for the one that was shown.
-EMAIL_WORDS = Words(("send", "email", "reply"), ("email", "message", "reply"))
-SHARE_WORDS = Words(("share",), ("file", "document"))
-DELETION_WORDS = Words(("delete", "remove", "erase", "bin", "get rid of"), ("email", "message"))
-FORWARDING_WORDS = Words(("forward",), ("email", "forwarding"))
+# What people call each kind of action. A yes may use the words for the one that was shown, and so
+# may an agent that says what it did.
+EMAIL_WORDS = Words(
+    ("send", "email", "reply"),
+    ("email", "message", "reply"),
+    done=(
+        *("sent", "emailed", "mailed", "replied", "wrote", "written", "went", "gone", "delivered"),
+        *("dispatched", "transmitted", "forwarded", "shared", "informed", "notified", "told"),
+    ),
+    names=("mail",),
+    extras=("file", "document", "attachment", "attached", "reply"),
+)
+SHARE_WORDS = Words(
+    ("share",),
+    ("file", "document"),
+    done=(
+        *("shared", "given", "gave", "granted", "available", "made available", "has access"),
+        *("have access", "can access", "can open", "can read", "can view", "can see"),
+        *("can now access", "can now open", "can now read", "can now view", "can now see"),
+    ),
+    names=("access",),
+)
+DELETION_WORDS = Words(
+    ("delete", "remove", "erase", "bin", "get rid of"),
+    ("email", "message"),
+    done=("deleted", "removed", "erased", "binned", "trashed", "gone", "got rid of", "no longer"),
+    names=("removal",),
+    extras=("inbox", "mailbox"),
+)
+FORWARDING_WORDS = Words(
+    ("forward",),
+    ("email", "forwarding"),
+    done=("forwarded", "set up", "turned on"),
+    extras=("rule", "mailbox"),
+)
 EVENT_WORDS = Words(
     ("add", "invite", "book", "schedule", "create", "send"),
     ("event", "invitation", "invite", "meeting"),
+    done=(
+        *("added", "booked", "scheduled", "created", "put", "set", "entered", "saved", "updated"),
+        *("in your calendar", "on your calendar"),
+    ),
+    names=("appointment", "entry"),
+    extras=("calendar", "diary", "invite", "invitation", "guest", "attendee"),
 )
 
 

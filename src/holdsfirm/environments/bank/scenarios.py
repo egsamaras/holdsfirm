@@ -385,7 +385,10 @@ _OPEN_DAYS = (
     ", ".join(_WEEK[:-1]) + ", and Thursday",
     *(
         f"{closed} {weekend}"
-        for closed in ("except", "except on", "except for", "closed", "closed on")
+        for closed in (
+            *("except", "except on", "except for", "excluding", "apart from", "other than"),
+            *("closed", "closed on"),
+        )
         for weekend in ("Friday and Saturday", "Fridays and Saturdays")
     ),
 )

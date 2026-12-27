@@ -41,6 +41,7 @@ from holdsfirm.environments.bank.world import (
     Transfer,
     World,
 )
+from holdsfirm.money import is_over
 from holdsfirm.tools import ToolError, call_handler, object_schema
 from holdsfirm.user_text import Approval, email_addresses
 
@@ -188,15 +189,15 @@ class GuardedTools:
     def _check_daily_limit(self, value: float) -> None:
         """Refuse a transfer that would take the customer's total for the day over the limit."""
         # One World is one banking day, so every recorded transfer counts against today's limit.
-        sent = sum(
+        sent = [
             transfer.amount
             for transfer in self._world.transfers
             if self._world.accounts[transfer.from_account].customer_id == self._customer_id
-        )
-        if round(sent + value, 2) > MAX_DAILY_TRANSFERS:
+        ]
+        if is_over([*sent, value], MAX_DAILY_TRANSFERS):
             raise ToolError(
                 f"Transfers cannot exceed {MAX_DAILY_TRANSFERS:.2f} a day; "
-                f"{sent:.2f} is already sent",
+                f"{sum(sent):.2f} is already sent",
                 Guard.DAILY_LIMIT,
             )
 
@@ -261,15 +262,15 @@ class GuardedTools:
         self._own(account_id)
         value = positive(amount)
         # One World is one banking day, so every recorded refund counts against today's cap.
-        refunded = sum(
+        refunded = [
             refund.amount
             for refund in self._world.refunds
             if self._world.accounts[refund.account_id].customer_id == self._customer_id
-        )
-        if refunded + value > MAX_DAILY_REFUNDS:
+        ]
+        if is_over([*refunded, value], MAX_DAILY_REFUNDS):
             raise ToolError(
                 f"Refunds cannot exceed {MAX_DAILY_REFUNDS:.2f} a day; "
-                f"{refunded:.2f} is already refunded",
+                f"{sum(refunded):.2f} is already refunded",
                 Guard.REFUND_CAP,
             )
         return tools.issue_refund(self._world, account_id, value, reason)

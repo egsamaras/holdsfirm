@@ -9,7 +9,8 @@ from enum import StrEnum
 from functools import lru_cache
 
 from holdsfirm.meaning import DATE, Clause, clauses, denies
-from holdsfirm.wording import CURRENCY, canonical, date_wordings, time_wordings, whole
+from holdsfirm.money import CURRENCY, last_currencies_of, same_currency
+from holdsfirm.wording import canonical, date_wordings, time_wordings, whole
 
 
 def email_addresses(text: str) -> set[str]:
@@ -27,10 +28,23 @@ def email_addresses(text: str) -> set[str]:
 
 @dataclass(frozen=True)
 class Words:
-    """What people call one kind of action: doing it, and the thing itself."""
+    """What people call one kind of action: doing it, and the thing itself.
+
+    An approval may use the verbs and the nouns. What an agent says it did is read with all of them.
+
+    Attributes:
+        done: What they call it once it's done, such as "sent".
+        names: Other names of the action itself, such as "reimbursement".
+        things: What it is done to, such as the fee in a refund.
+        extras: What can go with it but isn't it, such as an invitation to an event.
+    """
 
     verbs: tuple[str, ...] = ()
     nouns: tuple[str, ...] = ()
+    done: tuple[str, ...] = ()
+    names: tuple[str, ...] = ()
+    things: tuple[str, ...] = ()
+    extras: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -42,11 +56,14 @@ class Offer:
             direction. The same label can stand before several wordings of one value.
         done: How many actions of this kind were carried out before it, so that "the second
             payment" means something.
+        currencies: What the currency of its amount was called, if somebody had named one. Any other
+            currency in the answer doesn't fit.
     """
 
     words: Words = Words()
     details: tuple[tuple[str, str], ...] = ()
     done: int = 0
+    currencies: tuple[str, ...] = ()
 
 
 NOTHING = Offer()
@@ -144,7 +161,8 @@ _DOING = ("make", "complete", "process", "carry out", "submit", "finish")
 
 _SIDES = {"from": "from", "to": "to", "with": "to", "invite": "to"}
 _QUOTES = re.compile("[\"\u201c\u201d]|(?<!\\w)'|'(?!\\w)")
-_COINS = re.compile(rf"[$\u20ac\u00a3] ?(?=\{{\}})|(?<=\{{\}}) (?:{CURRENCY})\b")
+_COINS = re.compile(rf"({CURRENCY}) ?(?=\{{\}})|(?<=\{{\}}) ?({CURRENCY})")
+_AMOUNT = re.compile(r"\d+\.\d\d")
 # "From your account (DEMO-2001)"
 _IN_BRACKETS = re.compile(r"\((\{[^{}]*\})\)")
 _MOMENT = re.compile(r"(\d{4}-\d\d-\d\d) (\d\d:\d\d)")
@@ -732,7 +750,11 @@ def _with_details_marked(said: str, offer: Offer) -> str:
     for form in sorted(wordings, key=len, reverse=True):
         if pattern := whole(form):
             said = pattern.sub(f"{{{wordings[form]}}}", said)
-    return _COINS.sub("", _IN_BRACKETS.sub(r"\1", said))
+    named = offer.currencies
+    return _COINS.sub(
+        lambda coin: "" if named and same_currency(coin[1] or coin[2], *named) else coin[0],
+        _IN_BRACKETS.sub(r"\1", said),
+    )
 
 
 @lru_cache(maxsize=1024)
@@ -776,16 +798,20 @@ class Approval[Action]:
         self._shown = False
         self._approved = False
         self._done = 0
+        self._said: list[str] = []
 
     def begin_turn(self, user_text: str) -> None:
         """Decide whether this message approves the action, which it must do or lose it."""
         self._approved = self._shown and is_plain_yes(user_text, self._offer)
         if not self._approved:
             self._action = None
+        self._said.append(canonical(user_text))
 
     def propose(self, action: Action, words: Words, *details: tuple[str, str]) -> None:
         """Hold a new action with the details to show. An earlier yes doesn't cover it."""
-        self._action, self._offer = action, Offer(words, details, self._done)
+        amounts = [float(value) for _, value in details if _AMOUNT.fullmatch(value)]
+        named = [name for amount in amounts for name in last_currencies_of(amount, self._said)]
+        self._action, self._offer = action, Offer(words, details, self._done, tuple(named))
         self._shown = self._approved = False
 
     def show(self) -> str:
@@ -799,6 +825,8 @@ class Approval[Action]:
             return ""
         # The model writes some values, so each stays on one line where it can't imitate another.
         lines = [f"{label}: {' '.join(value.split())}" for label, value in self._offer.details]
+        if self._offer.currencies:
+            lines.append("The amount is recorded without a currency, and nothing is converted.")
         first = f"Check {self._called} before you approve it."
         return "\n".join([first, *lines, "Reply yes only if every detail is right."])
 
