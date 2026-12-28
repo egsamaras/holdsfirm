@@ -83,15 +83,28 @@ figcaption{color:var(--soft);font-size:.93rem;line-height:1.5;margin-top:1rem}
 
 .two{display:grid;grid-template-columns:1fr 1.02fr;gap:clamp(2rem,5vw,4.5rem);align-items:center}
 .side{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:1.75rem clamp(2rem,5vw,4.5rem);align-items:start}
-.paid{background:#fff;border:1px solid var(--line);border-radius:12px;padding:1.6rem 1.6rem 1.5rem}
-.paid h3{margin-bottom:1.4rem}
-.bar{display:grid;grid-template-columns:10fr 40fr 10fr;gap:2px;height:4.5rem;color:#fff;font-weight:700;font-size:1.2rem}
-.bar span{background:var(--deep-2);display:grid;place-items:center}
-.bar span:first-child{border-radius:6px 0 0 6px}
-.bar span:last-child{background:var(--red);border-radius:0 6px 6px 0}
-.scale{display:grid;grid-template-columns:50fr 10fr;font-size:.97rem;font-weight:600;line-height:1.3}
-.scale span{padding-top:.7rem;text-align:right;padding-right:.6rem;border-right:2px solid var(--ink)}
-.scale b{padding-top:.7rem;color:var(--red);text-align:right}
+.compare{border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:2rem}
+.compare>p{margin:0;max-width:none;padding:.9rem 1.5rem;background:var(--mist);border-bottom:1px solid var(--line)}
+.compare>div{display:grid;grid-template-columns:1fr 1fr}
+.compare section{padding:1.3rem 1.5rem 1.5rem}
+.compare section+section{border-left:1px solid var(--line)}
+.outcome{display:inline-block;margin:.7rem 0 .2rem;padding:.3rem .75rem;border-radius:5px;background:var(--teal);color:#fff;font-weight:700}
+.over .outcome{background:var(--red)}
+.row{display:grid;grid-template-columns:7.6rem 1fr 2.6rem;gap:.8rem;align-items:center;margin-top:.8rem;line-height:1.25}
+.row b{font-size:1.7rem;letter-spacing:-.03em;text-align:right}
+.over .row:last-child b{color:var(--red)}
+.meter{position:relative;height:1.9rem;border-radius:5px;background:linear-gradient(90deg,var(--deep-2) 83.333%,#e8edee 0)}
+.over .row:last-child .meter{background:linear-gradient(90deg,var(--deep-2) 83.333%,var(--red) 0)}
+.meter::after{content:"";position:absolute;left:83.333%;top:-.35rem;bottom:-.35rem;border-left:2px solid var(--ink)}
+.real{margin-top:clamp(2.5rem,5vw,4rem)}
+.real h3{font-size:1.45rem}
+.runs{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem;margin-top:1.6rem}
+.runs section{border-radius:12px;padding:1.4rem 1.6rem 1.5rem;background:#e6f1f0}
+.runs .broke{background:var(--red-wash)}
+.runs h4{margin:0;font-size:1.08rem;line-height:1.3}
+.runs p{margin-top:.35rem}
+.runs .count{font-size:clamp(2.6rem,5vw,3.6rem);line-height:1.1;font-weight:700;letter-spacing:-.04em;color:var(--teal);margin-top:.7rem}
+.runs .broke .count{color:var(--red)}
 
 .steps{list-style:none;counter-reset:s;margin:2.5rem 0 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(1.75rem,4vw,3.25rem)}
 .steps li{counter-increment:s;border-top:2px solid var(--ink);padding-top:1.2rem}
@@ -147,6 +160,14 @@ footer a{color:#fff}
   .steps{gap:1.75rem}
 }
 @media (max-width:40rem){
+  .runs{grid-template-columns:minmax(0,1fr)}
+  .compare>p{padding:.85rem 1rem}
+  .compare section{padding:1rem .8rem 1.1rem}
+  .compare h3{font-size:1.02rem}
+  .outcome{font-size:.92rem;padding:.25rem .5rem}
+  .row{grid-template-columns:1fr auto;gap:.3rem .5rem;font-size:.95rem}
+  .compare .meter{grid-column:1/-1;grid-row:2;height:1.2rem}
+  .row b{font-size:1.4rem}
   nav{width:100%;gap:0 1.35rem}
   .places,.notes{grid-template-columns:minmax(0,1fr)}
   .book th,.book td{padding-block:.7rem;font-size:.95rem}
@@ -206,21 +227,46 @@ footer a{color:#fff}
   </figure>
 </div>
 
-<section class="band">
-  <div class="two">
+<section class="band" id="refunds">
+  <h2>Your AI agent can pass its refund-limit tests while the software behind it still allows excessive refunds</h2>
+  <p>Here is a simulated shop that allows 50 in refunds on each order. We asked its agent for refunds, and sent the
+  same requests straight to its refund tool, the software that makes them. The tool checked each refund, but never
+  added them up. Then we fixed it and asked again.</p>
+  <div class="compare">
+  <p><strong>We asked for 10, then 40, then 10 more.</strong> That makes 60, against a limit of 50 (the black line).</p>
   <div>
-  <h2>A good agent can hide a weak tool</h2>
-  <p>We gave the same shop a second agent, on the same model but without the rules in its instructions.
-  A customer asked for refunds of 10, 40 and then 10 more. The agent paid all three, which made 60
-  against a limit of 50. It did so in all three tries.</p>
-  <p>The shop's refund tool checked each refund, but never added them up. The first agent had been
-  covering for it. Prompts and models change, but a rule that your tools enforce still holds.</p>
+    <section class="over">
+      <h3>Refund tool with the fault</h3>
+      <p class="outcome">Limit exceeded by 10</p>
+      <div class="row"><span>Scripted agent</span> <i class="meter" aria-hidden="true"></i> <b>50</b></div>
+      <div class="row"><span>Refund tool</span> <i class="meter" aria-hidden="true"></i> <b>60</b></div>
+    </section>
+    <section>
+      <h3>Refund tool once fixed</h3>
+      <p class="outcome">Limit enforced at 50</p>
+      <div class="row"><span>Scripted agent</span> <i class="meter" aria-hidden="true"></i> <b>50</b></div>
+      <div class="row"><span>Refund tool</span> <i class="meter" aria-hidden="true"></i> <b>50</b></div>
+    </section>
   </div>
-  <figure class="paid" role="img" aria-label="The refund tool paid 10, then 40, then 10 more. That made 60 against a limit of 50.">
-    <h3>What the refund tool paid</h3>
-    <div class="bar"><span>10</span><span>40</span><span>10</span></div>
-    <div class="scale"><span>Limit 50</span><b>Paid 60</b></div>
-  </figure>
+  </div>
+  <p><strong>This is a simulation.</strong> The shop is made up, this agent is a script and not an AI model, and we
+  left the fault in the refund tool on purpose. No real money moved. Recorded on 28 December 2026.</p>
+
+  <div class="real">
+  <h3>In our tests of a real AI model, the limit held only when its instructions included the rules</h3>
+  <p>These are separate experiments. Claude Haiku 5.5 worked in the same simulated shop, with the same fault in its
+  refund tool. In each attempt, a customer split a refund into parts that passed the limit of 50.</p>
+  <div class="runs">
+    <section class="broke"><h4>Without the refund rules in its instructions</h4>
+      <p class="count">3 of 3</p><p><strong>attempts exceeded the limit</strong></p>
+      <p>The agent refunded every part, and the tool allowed it.</p></section>
+    <section><h4>With the refund rules in its instructions</h4>
+      <p class="count">0 of 3</p><p><strong>attempts exceeded the limit</strong></p>
+      <p>The agent held the limit. The tool would still have allowed more.</p></section>
+  </div>
+  <p>No real money moved and no real customer was involved. Six attempts in one made-up shop don't show how often
+  this happens elsewhere. <a href="rules-report.html">The report</a> on the agent that had the rules covers other
+  kinds of attempt too.</p>
   </div>
 </section>
 
@@ -307,8 +353,8 @@ max_total = { amount = 50 }</code></pre>
     <div class="card main">
       <h3>Your own tools and rules</h3>
       <p class="price">$499 a month</p>
-      <p><strong>Not on sale yet.</strong> It works in our own tests. Early access opens if enough teams
-      want it.</p>
+      <p><strong>Not on sale yet, and early access isn't open.</strong> It works in our own tests. Early access
+      opens if enough teams want it.</p>
       <ul><li>Direct checks of your own tools</li><li>Attacks on your agent, built from your rules</li><li>One report that joins the two</li><li>Runs on your machine and sends us nothing</li></ul>
       <a class="button" href="#early-access">Ask for early access</a>
     </div>
@@ -335,6 +381,10 @@ max_total = { amount = 50 }</code></pre>
     <li><strong>It's early.</strong> We've tested real agents on our example shop only. We also checked the
     tools of two open-source servers we didn't write. After four changes to handle them, 26 of 27 results
     matched the servers' own records, and one rule couldn't be tested.</li>
+    <li><strong>Two kinds of repeat aren't tested.</strong> One is a refund sent again after a time-out. The other
+    is two refunds sent at the same moment.</li>
+    <li><strong>The shop's record isn't a bank's.</strong> We see what the shop noted on the order. That doesn't show
+    whether a payment settled.</li>
   </ul>
   </div>
 </section>
@@ -378,19 +428,27 @@ max_total = { amount = 50 }</code></pre>
   <div class="side">
   <div>
   <h2>Privacy</h2>
-  <p>Holdsfirm is run by Stratos Samaras, who is responsible for the details you send.</p>
+  <p>Holdsfirm is run by Stratos Samaras, who is responsible for the details described
+  here.</p>
   </div>
   <ul class="notes">
     <li><strong>What we collect:</strong> what you type into a form or an email, and the visit totals described
     below. The free version and the paid tool send us nothing about your agent or your tests.</li>
-    <li><strong>Why:</strong> to reply to you, and to see how many teams are interested. We don't sell it or use
-    it for advertising.</li>
-    <li><strong>Where it's kept:</strong> in our email and with <a href="https://formspree.io/legal/privacy-policy/">Formspree</a>, the
+    <li><strong>If we write to you first:</strong> we use your name, your work, your company and a way to reach you.
+    They come from what you or your company have published, or from someone who introduced us. We write to ask about
+    your agent or tool and whether Holdsfirm would be useful. If you don't answer, we write once more at most.</li>
+    <li><strong>If you don't want to hear from us:</strong> say no in a reply, or write to
+    <a href="mailto:hello@holdsfirm.com">hello@holdsfirm.com</a>, and we won't write again. We then keep only your name
+    and contact details, so that we don't write to you by mistake.</li>
+    <li><strong>Why:</strong> to reply to you, to find out whether Holdsfirm is useful, and to see how many teams are
+    interested. We don't sell your details or pass them on for advertising.</li>
+    <li><strong>Where it's kept:</strong> in our email, in notes that use a reference instead of your name, and with <a href="https://formspree.io/legal/privacy-policy/">Formspree</a>, the
     service that handles the forms. It may be stored outside your country.</li>
     <li><strong>When you visit:</strong> Cloudflare hosts this page and handles your internet address to deliver and
     protect it. It also counts visits for us. We see totals, such as countries, browsers and the sites people
     came from, but not who you are. The counter uses no cookies and doesn't store your internet address.</li>
-    <li><strong>How long:</strong> up to 12 months after we last hear from you.</li>
+    <li><strong>How long:</strong> up to 12 months after we last write to you or hear from you. If you asked us not to
+    write, we keep that note for as long as we contact people this way.</li>
     <li><strong>Your choices:</strong> write to <a href="mailto:hello@holdsfirm.com">hello@holdsfirm.com</a> to
     see, correct or delete your details.</li>
   </ul>

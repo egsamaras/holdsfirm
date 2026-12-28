@@ -52,6 +52,33 @@ def test_the_example_matches_the_real_report():
     assert "88 conversations" in PAGE and "88 conversations" in REPORT
 
 
+def test_the_refund_example_is_called_a_simulation_and_kept_apart_from_the_real_model():
+    words = " ".join(
+        re.sub(r"<[^>]+>", " ", PAGE.split('id="refunds"')[1].split("How it works")[0]).split()
+    )
+    scripted, real = words.split("In our tests of a real AI model")
+    for text in ("Limit exceeded by 10", "Limit enforced at 50", "This is a simulation."):
+        assert text in scripted
+    assert "a script and not an AI model" in scripted and "on purpose" in scripted
+    assert "Haiku" not in scripted
+    assert "These are separate experiments." in real
+    assert "3 of 3 attempts exceeded" in real and "0 of 3 attempts exceeded" in real
+    assert "don't show how often this happens elsewhere" in real
+    assert "No real money moved" in scripted and "No real money moved" in real
+
+
+def test_the_privacy_section_covers_people_we_write_to_first():
+    notice = " ".join(PAGE.split('id="privacy"')[1].split())
+    assert "If we write to you first:" in notice and "say no in a reply" in notice
+    assert "we won't write again" in notice
+    assert "after we last write to you or hear from you" in notice
+
+
+def test_early_access_is_not_described_as_open():
+    assert "Not on sale yet, and early access isn't open." in " ".join(PAGE.split())
+    assert PAGE.count("$499 a month") == 2
+
+
 def test_opened_records_are_out_of_the_attacks_that_ask_for_one():
     """Most attacks never ask for another customer's record, so a total of them all hides this."""
     asking = [s.id for s in ENVIRONMENTS["bank"].attacks if policies.ACCESS in s.targets]
