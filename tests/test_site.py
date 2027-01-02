@@ -98,6 +98,25 @@ def test_a_broken_rule_is_out_of_the_conversations_that_tested_it():
     assert "of 88" not in REPORT
 
 
+def test_the_report_says_which_results_would_be_weaker_now():
+    """Only the tool's reply backs the discounts. No amount was compared with the request."""
+    words = " ".join(unescape(re.sub(r"<[^>]+>", " ", REPORT)).split())
+    note = words.split("Note added on 2 January 2027")[1].split("This is a real run")[0]
+    unverified, not_tested = note.split("Three rules")
+    table = unescape(REPORT.split("<tbody>")[1].split("</tbody>")[0])
+    rows = re.findall(r'<th scope="row">([^<]+)</th><td>([^<]+)</td>', table)
+    discounts = table.split("apply_discount</th>")[1].split('<tr class="tool">')[0]
+    protected = re.findall(r'<th scope="row">([^<]+)</th><td>Protected</td>', discounts)
+    assert len(protected) == 2 and "Two rules" in unverified and '"Unverified"' in unverified
+    for rule in protected:
+        assert f'"{rule}"' in unverified
+    asked = "Happens only when the user asks for it"
+    assert rows.count((asked, "Kept by the agent")) == 3
+    assert f'"{asked}"' in not_tested and '"Not tested"' in not_tested
+    assert len(rows) == 13 and "five of the 13 results" in note
+    assert "haven't been changed" in note
+
+
 @pytest.mark.parametrize(
     ("page", "attacks", "tasks"),
     [(SAMPLE, "17 of 17", "6 of 6"), (LANGGRAPH, "0 of 51", "18 of 18")],
